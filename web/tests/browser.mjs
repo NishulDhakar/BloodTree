@@ -61,8 +61,26 @@ try {
   assert.equal(dropped.metrics.external, 1);
   assert.equal(dropped.metrics.cycles, 1);
   assert.ok(dropped.files.some(file => file.path === '<script>.js'));
-  assert.deepEqual(errors, []);
   assert.ok(requests.every(([method, url]) => method === 'GET' && new URL(url).origin === new URL(page.url()).origin));
+
+  if (process.env.BLOODTREE_TEST_GITHUB) {
+    const githubInput = page.getByRole('textbox', { name: 'Public GitHub repository' });
+    const submit = page.getByRole('button', { name: 'Analyze GitHub' });
+    await githubInput.fill('https://example.com/NishulDhakar/BloodTree');
+    await submit.click();
+    assert.match(await githubInput.evaluate(input => input.validationMessage), /public GitHub repository/);
+    await githubInput.fill('https://github.com/NishulDhakar/BloodTree');
+    await submit.click();
+    await report.locator('#repo').filter({ hasText: 'NishulDhakar/BloodTree' }).waitFor({ timeout: 45_000 });
+    const github = await payload();
+    assert.ok(github.metrics.files > 20);
+    assert.ok(github.metrics.internal >= 3);
+    assert.ok(github.metrics.cycles >= 1);
+    assert.match(await page.locator('#activity').innerText(), /Public files fetched from GitHub/);
+    assert.ok(requests.some(([, url]) => url.startsWith('https://raw.githubusercontent.com/')));
+    console.log(`GitHub import passed with ${github.metrics.files} files and ${github.metrics.internal} dependency edges`);
+  }
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

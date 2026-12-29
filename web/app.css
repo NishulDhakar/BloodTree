@@ -28,6 +28,19 @@ header, .notice {
   color: #ff829b;
 }
 .actions { display: flex; align-items: center; gap: 8px; }
+.github-form { display: flex; gap: 8px; flex: 1; max-width: 440px; min-width: 0; }
+.github-form input {
+  min-width: 0;
+  flex: 1;
+  color: inherit;
+  font: inherit;
+  background: #100e14;
+  border: 1px solid #473950;
+  border-radius: 7px;
+  padding: 7px 11px;
+}
+.github-form button { white-space: nowrap; }
+.github-form input:focus-visible { outline: 2px solid #77d8ff; outline-offset: 2px; }
 .drop-label { color: #c4b7cb; margin-right: 4px; font-size: 12px; }
 button {
   color: inherit;
@@ -64,5 +77,11 @@ iframe { width: 100%; height: 100%; border: 0; min-height: 0; }
 @media (max-width: 480px) {
   header, .notice { padding-inline: 12px; }
   .brand { font-size: 16px; }
+  .drop-label { display: none; }
+}
+
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; }
+  .github-form { order: 1; flex-basis: 100%; max-width: none; }
   .drop-label { display: none; }
 }

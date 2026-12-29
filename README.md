@@ -12,7 +12,9 @@ BloodTree maps local files, imports, and circular dependencies. Its [Blood](http
 
 Open the sample to try the graph, then choose **Open folder** or drop a project folder on the top bar. The explorer and inspector show the paths, incoming and outgoing dependencies, and circular groups. Switch between directory and file views, search by path, or filter by language.
 
-The browser reads source files locally. The worker applies Blood's path and language checks before reading candidate file contents. It skips common dependency, build, and cache directories, unrecognized extensions, invalid UTF-8, binary files with NUL bytes, and files over 2 MiB. The import is bounded to 20,000 candidate files and 96 MiB including paths and framing. Reports show skipped candidates. Browser imports use these fixed exclusions. The CLI also reads `.gitignore` and accepts custom excludes.
+To explore a public GitHub repository, enter its URL or `owner/repo` and select **Analyze GitHub**. For example, use `NishulDhakar/BloodTree`. The browser fetches the default branch at one commit directly from GitHub and runs the same local analysis. Private repositories require a local checkout. GitHub rate limits and file-list truncation can also require opening a local checkout.
+
+For local folder imports, the browser reads source files locally. The worker applies Blood's path and language checks before reading candidate file contents. It skips common dependency, build, and cache directories, unrecognized extensions, invalid UTF-8, binary files with NUL bytes, and files over 2 MiB. The import is bounded to 20,000 candidate files and 96 MiB including paths and framing. Reports show skipped candidates. Browser imports use these fixed exclusions. The CLI also reads `.gitignore` and accepts custom excludes.
 
 ### Build and serve locally
 
@@ -31,6 +33,7 @@ With Chrome installed, run the graph and import checks against the local server:
 
 ```sh
 node web/tests/browser.mjs http://127.0.0.1:8765
+BLOODTREE_TEST_GITHUB=1 node web/tests/browser.mjs http://127.0.0.1:8765
 ```
 
 ### Deploy on Vercel
@@ -101,7 +104,7 @@ BloodTree applies root and nested `.gitignore` rules using Blood's `walk` packag
 | CLI entry point and filesystem scanning | [main.blood](main.blood), [CLI arguments](src/cli.blood), [filesystem scanner](src/scanner.blood) |
 | File types and dependency extraction | [file types and line counts](src/source.blood), [JavaScript and TypeScript](src/analyzers/javascript.blood), [Python](src/analyzers/python.blood), [Blood](src/analyzers/blood.blood) |
 | Dependency resolution and statistics | [resolver](src/resolver.blood), [graph and cycle detection](src/graph.blood), [metrics and JSON schema](src/metrics.blood) |
-| Browser import and WASM interface | [folder picker and drag-and-drop](web/src/app.ts), [worker](web/src/worker.ts), [Blood WASM entry point](engine/browser.blood), [ABI](engine/README.md) |
+| Browser import and WASM interface | [folder picker and drag-and-drop](web/src/app.ts), [GitHub importer](web/src/github.ts), [worker](web/src/worker.ts), [Blood WASM entry point](engine/browser.blood), [ABI](engine/README.md) |
 | Graph and page rendering | [shared Canvas report](src/report_ui.blood), [standalone report wrapper](src/report.blood), [web page](web/index.html), [web styles](web/app.css) |
 | Builds and dependencies | [Blood version and dependencies](package.blood), [WASM build](scripts/build-wasm.sh), [web build](scripts/build-web.mjs), [Vercel configuration](vercel.json) |
 | Examples and verification | [cycle sample](examples/cycle), [Blood tests](tests/integration_tests.blood), [WASM compatibility probe](engine/smoke), [browser tests](web/tests/browser.mjs) |

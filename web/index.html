@@ -11,6 +11,10 @@
 <body>
   <header>
     <div class="brand"><span aria-hidden="true" class="mark">↳</span> BloodTree</div>
+    <form id="github-form" class="github-form">
+      <input id="repository-url" type="text" aria-label="Public GitHub repository" placeholder="GitHub URL or owner/repo" maxlength="256" autocomplete="off" spellcheck="false" required>
+      <button type="submit">Analyze GitHub</button>
+    </form>
     <div class="actions">
       <span class="drop-label">Drop folder here</span>
       <button type="button" id="sample">Load sample</button>

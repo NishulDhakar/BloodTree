@@ -1,3 +1,4 @@
+import { parseRepository } from './github.js';
 import type { AnalysisRequest, InputFile, WorkerReply } from './protocol.js';
 
 const picker = document.querySelector<HTMLInputElement>('#picker')!;
@@ -45,7 +46,9 @@ function run(request: AnalysisRequest | Promise<AnalysisRequest>) {
         frame.srcdoc = html.replace('__BLOODTREE_REPORT__', () => message.report.replaceAll('<', '\\u003c'));
         frame.hidden = false;
         empty.hidden = true;
-        activity.textContent = `Analyzed in ${Math.round(message.elapsed)} ms · Source files stayed on this device.`;
+        const privacy = input.github ? 'Public files fetched from GitHub' : 'Source files stayed on this device';
+        const skipped = message.skipped ? ` · ${message.skipped} files skipped during import` : '';
+        activity.textContent = `Analyzed in ${Math.round(message.elapsed)} ms · ${privacy}${skipped}.`;
       } else {
         if (message.type === 'error') stop();
         activity.textContent = message.text;
@@ -58,6 +61,20 @@ function run(request: AnalysisRequest | Promise<AnalysisRequest>) {
     activity.textContent = error instanceof Error ? error.message : 'Could not read the folder.';
   });
 }
+
+const githubForm = document.querySelector<HTMLFormElement>('#github-form')!;
+const repositoryInput = document.querySelector<HTMLInputElement>('#repository-url')!;
+repositoryInput.addEventListener('input', () => repositoryInput.setCustomValidity(''));
+githubForm.addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const github = parseRepository(repositoryInput.value);
+    run({ name: `${github.owner}/${github.repo}`, github });
+  } catch (error) {
+    repositoryInput.setCustomValidity((error as Error).message);
+    repositoryInput.reportValidity();
+  }
+});
 
 document.querySelector('#open')!.addEventListener('click', () => picker.click());
 document.querySelector('#sample')!.addEventListener('click', () => run({ name: 'Cycle sample' }));
