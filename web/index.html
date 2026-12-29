@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore the dependencies, structure and cycles in a local codebase with BloodTree.">
+  <title>BloodTree · Codebase explorer</title>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span aria-hidden="true" class="mark">↳</span> BloodTree</div>
+    <div class="actions">
+      <span class="drop-label">Drop folder here</span>
+      <button type="button" id="sample">Load sample</button>
+      <button type="button" id="open">Open folder</button>
+      <input type="file" id="picker" webkitdirectory multiple hidden>
+    </div>
+  </header>
+  <div class="notice"><span id="activity" role="status">Source files stay on this device.</span><button type="button" id="cancel" hidden>Cancel</button></div>
+  <main>
+    <div class="empty" id="empty">
+      <h1>Explore a codebase</h1>
+      <p>Drop a project folder to see its files, dependencies, and cycles.</p>
+    </div>
+    <iframe id="report" title="Repository dependency graph" sandbox="allow-scripts" hidden></iframe>
+  </main>
+</body>
+</html>

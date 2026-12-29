@@ -1,0 +1,68 @@
+:root {
+  color-scheme: dark;
+  font: 14px system-ui, sans-serif;
+  background: #100e14;
+  color: #f1eaf5;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column; }
+header, .notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-bottom: 1px solid #30283a;
+  background: #17141d;
+}
+.brand { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 750; }
+.mark {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border: 1px solid #834257;
+  border-radius: 8px;
+  background: #381a2a;
+  color: #ff829b;
+}
+.actions { display: flex; align-items: center; gap: 8px; }
+.drop-label { color: #c4b7cb; margin-right: 4px; font-size: 12px; }
+button {
+  color: inherit;
+  font: inherit;
+  border-radius: 7px;
+  border: 1px solid #473950;
+  background: #201b28;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+button:hover { border-color: #ff829b; }
+button:focus-visible { outline: 2px solid #77d8ff; outline-offset: 2px; }
+#open { color: #1e1020; background: #ff829b; border-color: #ff829b; font-weight: 650; }
+.notice { min-height: 43px; color: #c4b7cb; font-size: 12px; padding-block: 8px; }
+main { display: grid; flex: 1; min-height: 0; position: relative; }
+iframe { width: 100%; height: 100%; border: 0; min-height: 0; }
+.empty { margin: auto; padding: 36px; text-align: center; }
+.empty h1 { font-size: clamp(24px, 4vw, 42px); letter-spacing: -.04em; margin: 0; }
+.empty p { color: #c4b7cb; }
+.dragging main::after {
+  content: 'Drop project folder';
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 12px;
+  z-index: 2;
+  pointer-events: none;
+  border: 2px dashed #ff829b;
+  border-radius: 14px;
+  background: #20152bef;
+  color: #ffb9ca;
+  font-size: 21px;
+}
+@media (max-width: 480px) {
+  header, .notice { padding-inline: 12px; }
+  .brand { font-size: 16px; }
+  .drop-label { display: none; }
+}

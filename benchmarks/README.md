@@ -32,3 +32,19 @@ done
 ```
 
 On Linux, GNU `/usr/bin/time -v` reports elapsed time and peak RSS in KiB.
+
+## Browser engine
+
+Chrome on an Apple Silicon Mac, using the static build and folder picker. These are individual readings from a single test run. The timer covers the WASM analysis and JSON handoff, excluding file enumeration, file reads, initial module load, and rendering.
+
+| Checkout | Files | Lines | Internal dependencies | Engine and JSON |
+| --- | ---: | ---: | ---: | ---: |
+| Axios `v1.13.2` | 235 | 73,117 | 237 | 18 ms |
+| Flask `3.1.2` | 128 | 19,145 | 173 | 11 ms |
+| Blood `v0.0.26` | 3,193 | 2,114,289 | 705 | 788 ms |
+
+With the web build running locally, measure your checkouts with:
+
+```sh
+node web/tests/browser.mjs http://127.0.0.1:8765 /path/to/axios /path/to/flask /path/to/blood
+```

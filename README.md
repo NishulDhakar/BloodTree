@@ -1,10 +1,41 @@
 # BloodTree
 
-**Visualize your entire codebase with one command.**
+**Explore your codebase in your browser or from the command line.**
 
-BloodTree turns a local checkout into an interactive architecture and dependency graph. The CLI, scanner, import analysis, graph algorithms, metrics, and report generation are built in [Blood](https://blood-lang.org). The report uses Canvas and vanilla JavaScript and opens directly from disk.
+BloodTree maps local files, imports, and circular dependencies. Its [Blood](https://blood-lang.org) analysis engine runs as WebAssembly inside a browser worker. The native CLI uses the same analyzers and can export a standalone report.
 
-![Axios architecture in BloodTree, with the repository explorer, directory graph, and dependency metrics](docs/architecture.png)
+![BloodTree browser app showing the Axios directory graph and explorer](docs/browser.png)
+
+## Browser app
+
+Open the sample to try the graph, then choose **Open folder** or drop a project folder on the top bar. The explorer and inspector show the paths, incoming and outgoing dependencies, and circular groups. Switch between directory and file views, search by path, or filter by language.
+
+The browser reads source files locally. The worker applies Blood's path and language checks before reading candidate file contents. It skips common dependency, build, and cache directories, unrecognized extensions, invalid UTF-8, binary files with NUL bytes, and files over 2 MiB. The import is bounded to 20,000 candidate files and 96 MiB including paths and framing. Reports show skipped candidates. Browser imports use these fixed exclusions. The CLI also reads `.gitignore` and accepts custom excludes.
+
+### Build and serve locally
+
+With Blood 0.0.26, Clang 16 or newer, `wasm-ld`, and Node.js 22 or newer:
+
+```sh
+./scripts/build-wasm.sh
+npm --prefix web ci
+npm --prefix web run build
+python3 -m http.server 8765 --bind 127.0.0.1 --directory web/dist
+```
+
+Open `http://127.0.0.1:8765`. On macOS, Homebrew's `lld` provides `wasm-ld`. Use `BLOOD` to select the Blood binary and `BLOOD_WASM_LD` to select the linker.
+
+With Chrome installed, run the graph and import checks against the local server:
+
+```sh
+node web/tests/browser.mjs http://127.0.0.1:8765
+```
+
+### Deploy on Vercel
+
+Import the repository root into Vercel. The included configuration installs the locked web dependencies and serves `web/dist` as a static site. The build packages the checked-in WASM artifact. Regenerate that artifact with `scripts/build-wasm.sh` when changing the engine.
+
+The ABI uses a length-prefixed byte buffer for the repository name, relative paths, and raw files. Blood owns parsing, analysis, and JSON serialization. The worker supplies browser entropy for Blood's secure maps and receives the JSON through an exported host callback. See [the WASM interface](engine/README.md).
 
 ## Install
 
@@ -57,7 +88,7 @@ Try the included [cycle example](examples/cycle) with `bloodtree examples/cycle`
 | Blood | Qualified references can produce edges when a namespace prefix is declared by exactly one scanned file. Files sharing a namespace can contribute references, but that namespace cannot identify a unique target. External and unresolved Blood references are omitted because qualified names can also refer to local values, types, and other symbols. |
 | Other recognized extensions | File, directory, size, and line metrics. |
 
-The scanners are focused lexical analyzers. Computed imports, escaped JavaScript specifiers, JavaScript regex literal disambiguation, Python backslash continuations, and language-specific parser edge cases are outside their scope. Resolution omits TypeScript aliases, bundler configuration, Node package entrypoints and exports, Python installation metadata and custom search paths, and compiler-level Blood symbol binding. Bare imports that do not match a supported local convention can include standard-library imports or missing modules as well as installed packages.
+The import analyzers use lexical scanning. Computed imports, escaped JavaScript specifiers, JavaScript regex literal disambiguation, Python backslash continuations, and language-specific parser edge cases are outside their scope. Resolution omits TypeScript aliases, bundler configuration, Node package entrypoints and exports, Python installation metadata and custom search paths, and compiler-level Blood symbol binding. Bare imports that do not match a supported local convention can include standard-library imports or missing modules as well as installed packages.
 
 BloodTree applies root and nested `.gitignore` rules using Blood's `walk` package, along with user excludes and common build, dependency, and cache directory exclusions. It does not consult the Git index or apply global, parent, or repository metadata ignore rules. Files with unrecognized extensions are omitted. Known extensions are read as UTF-8, capped at 2 MiB per file, and skipped if unreadable or containing a NUL byte. Symlink entries are skipped, including symlinked ignore files. The scanner assumes the repository is stable during the scan.
 

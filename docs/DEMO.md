@@ -20,3 +20,11 @@ bloodtree ./blood-demo
 I built a codebase visualization engine in Blood, a new programming language. One command turns your entire repository into an interactive dependency graph.
 
 `bloodtree .` maps files, imports, and circular dependencies into a report you can open offline.
+
+## Browser walkthrough
+
+Use [the browser screenshot](browser.png) as the poster frame. Show the included cycle sample, select a file to compare imports and importers, then open the Blood source folder and show directory view. Finish by switching on **Cycles** and selecting a file in the cycle.
+
+### Browser launch copy
+
+BloodTree maps your codebase in the browser. Open a folder to explore files, imports, and circular dependencies. The analysis engine is written in Blood and runs as WebAssembly on your device. Try the built-in sample or bring your own repository.
