@@ -1,0 +1,10 @@
+Package {
+    name: "bloodtree-web"
+    toolchain: "0.0.26"
+    entry: "bloodtree.main"
+    deps: [Dep { name: "graph", source: .Blood }]
+    ffi: Ffi {
+        symbols: ["bt_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

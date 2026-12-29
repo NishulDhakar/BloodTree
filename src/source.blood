@@ -1,0 +1,78 @@
+namespace bloodtree
+
+pub struct Source {
+    pub path: str,
+    pub language: str,
+    pub bytes: u64,
+    pub lines: u64,
+    pub imports: Vec<Import>,
+}
+
+pub struct Scan {
+    pub files: Vec<Source> = [],
+    pub directories: Vec<str> = [],
+    pub skipped: u64 = 0,
+}
+
+pub fn language(path: str) -> str {
+    let ext = std.text.ascii_lower_str(std.path.extension(path) ?? "")
+    match ext {
+        "js" | "jsx" | "mjs" | "cjs" => "JavaScript",
+        "ts" | "tsx" | "mts" | "cts" => "TypeScript",
+        "py" | "pyi" => "Python",
+        "blood" => "Blood",
+        "rs" => "Rust",
+        "go" => "Go",
+        "c" | "h" => "C",
+        "cpp" | "cc" | "cxx" | "hpp" => "C++",
+        "cs" => "C#",
+        "java" => "Java",
+        "kt" | "kts" => "Kotlin",
+        "swift" => "Swift",
+        "rb" => "Ruby",
+        "php" => "PHP",
+        "sh" | "zsh" | "bash" => "Shell",
+        "html" | "htm" => "HTML",
+        "css" | "scss" => "CSS",
+        "json" => "JSON",
+        "yaml" | "yml" => "YAML",
+        "toml" => "TOML",
+        "md" => "Markdown",
+        "sql" => "SQL",
+        _ => "",
+    }
+}
+
+priv fn line_count(data: [u8]) -> u64 {
+    if data.len == 0 { return 0 }
+    let count: u64 = 0
+    for byte in data {
+        if byte == 10 { count += 1 }
+    }
+    if data[data.len - 1] != 10 { count += 1 }
+    count
+}
+
+pub fn source_from_bytes(rel: str, lang: str, data: [u8]) -> Option<Source> {
+    for byte in data {
+        if byte == 0 { return .None }
+    }
+    let source = try { std.text.from_utf8_slice(data)? } catch {
+        std.Malformed { .. } => return .None,
+    }
+    .Some(Source {
+        path: rel.clone(),
+        language: lang.clone(),
+        bytes: data.len,
+        lines: line_count(data),
+        imports: extract(source, lang),
+    })
+}
+
+test "detects languages and counts physical lines" {
+    assert language("a/B.TSX") == "TypeScript"
+    assert language("folder.py/a") == ""
+    assert line_count(b"") == 0
+    assert line_count(b"one\ntwo\n") == 2
+    assert line_count(b"one\ntwo") == 2
+}

@@ -13,3 +13,5 @@
 .DS_Store
 /engine/smoke/smoke.wasm
 /engine/smoke/browser.html
+/web/dist/
+/web/node_modules/

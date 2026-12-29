@@ -1,0 +1,82 @@
+namespace bloodtree
+
+pub fn main() {}
+
+priv extern service Browser {
+    fn report(data: [u8]) = "bt_report"
+}
+
+priv fn accepted(path: str) -> bool {
+    if path.is_empty() || path.len() > 4096 || path.contains("\0") || path.contains("\\") { return false }
+    let parts = path.split("/")
+    if parts.len() > 128 { return false }
+    for part in parts {
+        match part {
+            "" | "." | ".." | ".git" | ".hg" | ".svn" | ".blood" | "node_modules" | "dist" | "build" | "target" | "vendor" | ".venv" | "venv" | "__pycache__" | ".cache" | ".next" | ".turbo" | "coverage" => return false,
+            _ => (),
+        }
+    }
+    !language(path).is_empty() && path != "bloodtree-report.html"
+}
+
+@export("bt_accept")
+pub fn accept_path(data: [u8]) -> u8 {
+    let path = std.text.from_utf8_slice(data) ?? return 0
+    if accepted(path) { 1 } else { 0 }
+}
+
+priv fn sized(mut reader: std.bytes.Reader) -> Option<[u8]> {
+    let n = reader.u32_le() ?? return .None
+    reader.take(n.to_u64())
+}
+
+priv fn read_scan(mut reader: std.bytes.Reader) -> Option<Scan> needs { std.sys.Random } fails { std.sys.IoError } {
+    let result = Scan {}
+    result.skipped = (reader.u32_le() ?? return .None).to_u64()
+    let dirs = std.SecureMap.new<str, bool>()?
+    let paths = std.SecureMap.new<str, bool>()?
+    while !reader.is_empty() {
+        let name = sized(mut reader) ?? return .None
+        let path = std.text.from_utf8_slice(name) ?? return .None
+        let data = sized(mut reader) ?? return .None
+        if !accepted(path) || paths.contains(path) { continue }
+        paths.insert(path.clone(), true)
+        if data.len > 2097152 {
+            result.skipped += 1
+            continue
+        }
+        let .Some(file) = source_from_bytes(path, language(path), data) else {
+            result.skipped += 1
+            continue
+        }
+        result.files.push(move file)
+        let parent = directory(path)
+        while parent != "." && !dirs.contains(parent) {
+            dirs.insert(parent.clone(), true)
+            parent = directory(parent)
+        }
+    }
+    result.directories = dirs.keys()
+    result.directories.sort()
+    result.files.sort_by { a, b => std.Ord.cmp(a.path, b.path) }
+    .Some(move result)
+}
+
+@export("bt_analyze")
+pub fn analyze_project(data: [u8]) -> u8 {
+    if data.len > 100663296 { return 1 }
+    let reader = std.bytes.Reader.new(data)
+    let name = sized(mut reader) ?? return 1
+    let repository = std.text.from_utf8_slice(name) ?? return 1
+    provide { std.sys.Random.Live } {
+        try {
+            let scan = read_scan(mut reader)? ?? return 1
+            let report = analyze(repository, move scan)?
+            let json = std.json.encode(report)
+            provide { Browser } { Browser.report(std.bytes.of_str(json)) }
+            0
+        } catch {
+            _ => 2,
+        }
+    }
+}

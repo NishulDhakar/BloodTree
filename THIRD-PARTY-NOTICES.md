@@ -1,6 +1,6 @@
 # Third-party notices
 
-Native BloodTree builds link portions of the Blood standard library and the Blood graph and walk packages.
+Native BloodTree builds link portions of the Blood standard library and the Blood graph and walk packages. The browser WebAssembly build links portions of the Blood standard library and the Blood graph package.
 
 MIT License
 
