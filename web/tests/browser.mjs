@@ -13,6 +13,12 @@ try {
   const payload = () => report.locator('#report-data').textContent().then(JSON.parse);
   const sample = await payload();
   assert.equal(sample.metrics.files, 3);
+  assert.deepEqual(sample.directories, ['.', 'src']);
+  const language = report.locator('.language-row').first();
+  await language.click();
+  assert.equal(await report.locator('#language').inputValue(), 'JavaScript');
+  await language.click();
+  assert.equal(await report.locator('#language').inputValue(), '');
   assert.equal(sample.metrics.cycles, 1);
   await report.getByRole('button', {name:'Cycles',exact:true}).click();
   assert.equal(await report.locator('#cycles').getAttribute('aria-pressed'), 'true');

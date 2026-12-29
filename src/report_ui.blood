@@ -17,6 +17,9 @@ main{display:grid;grid-template-columns:minmax(190px,235px) minmax(0,1fr) minmax
 .stage{position:relative;min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:radial-gradient(ellipse at 50% 45%,#201723 0%,#110e16 70%)}.toolbar,.status{display:flex;align-items:center;gap:7px;padding:12px;flex-wrap:wrap;background:#16121be6;z-index:1}.toolbar{border-bottom:1px solid var(--line)}.toolbar button,.toolbar select{font-size:12px}.status{border-top:1px solid var(--line);color:var(--dim);font-size:11px;justify-content:space-between}.legend{display:flex;gap:10px;flex-wrap:wrap}.zoom{position:absolute;bottom:54px;right:12px;display:flex;gap:4px}.zoom button{min-width:34px;padding:6px}.viewport{position:relative;min-height:0;overflow:hidden;background-image:radial-gradient(#3b3045 1px,transparent 1px);background-size:21px 21px}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--dim)}#empty[hidden]{display:none}
 @media(max-width:1000px){main{grid-template-columns:180px minmax(0,1fr) 200px}.metric{padding:10px 14px}aside{padding:12px}.toolbar{padding:8px}}
 @media(max-width:760px){body{height:auto;min-height:100dvh}main{grid-template-columns:1fr 1fr;flex:auto;overflow:visible}.stage{grid-column:1/-1;grid-row:1;height:58vh;min-height:330px}.explorer,#details{height:300px}header{padding:0 12px}.metric strong{font-size:18px}}
+.language-bar{display:flex;height:6px;overflow:hidden;border-radius:4px;gap:2px;margin:12px 0}
+.language-row{display:flex;align-items:center;width:100%;background:transparent;border-color:transparent;padding:5px;font-size:13px}
+.language-row span{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -84,7 +87,7 @@ for (let id = 1; id < directories.length; id++) {
   const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
   directoryChildren[directoryIds.get(parent) ?? 0].push(id);
 }
-const expanded = new Set([0]);
+const expanded = new Set(files.length <= 12 ? directories.map((_, id) => id) : [0]);
 const canvas = byId('graph');
 const ctx = canvas.getContext('2d');
 const state = {mode:files.length > 140 ? 'folders' : 'files', selection:null, focus:0, query:'', language:'', cycles:false,
@@ -227,7 +230,25 @@ function details() {
     if (metrics.skipped) add('p', fmt(metrics.skipped) + ' skipped entries', 'muted');
     if (state.focus) panel.append(button('Clear directory focus', () => {state.focus = 0; render();}));
     add('h3', 'Languages');
-    for (const lang of metrics.languages) add('span', lang.language + ' ' + fmt(lang.files), 'tag');
+    const bar = element('div', undefined, 'language-bar');
+    panel.append(bar);
+    for (const lang of metrics.languages) {
+      const segment = element('span');
+      segment.style.flex = lang.files;
+      segment.style.background = color(lang.language);
+      bar.append(segment);
+      const row = button(lang.language, () => {
+        state.language = state.language === lang.language ? '' : lang.language;
+        byId('language').value = state.language;
+        render();
+      }, 'language-row');
+      row.setAttribute('aria-pressed', String(state.language === lang.language));
+      const dot = element('i', undefined, 'dot');
+      dot.style.setProperty('--dot', color(lang.language));
+      row.prepend(dot);
+      row.append(element('span', fmt(lang.files)));
+      panel.append(row);
+    }
     if (relations.cycles.length) {
       add('h3', 'Circular dependencies');
       for (const group of relations.cycles.slice(0, 15)) panel.append(button(files[group[0]].path + ' · ' + group.length + ' files',
@@ -288,8 +309,9 @@ function graphData() {
   } else state.active = null;
   const directed = new Set(state.links.map(edge => edge.source + ':' + edge.target));
   for (const edge of state.links) edge.reciprocal = directed.has(edge.target + ':' + edge.source);
-  const kind = isDir ? 'directories' : 'files';
-  byId('status').textContent = fmt(state.nodes.length) + ' ' + kind + ' · ' + fmt(state.links.length) + ' links' +
+  const kind = isDir ? (state.nodes.length === 1 ? 'directory' : 'directories') :
+    (state.nodes.length === 1 ? 'file' : 'files');
+  byId('status').textContent = fmt(state.nodes.length) + ' ' + kind + ' · ' + fmt(state.links.length) + (state.links.length === 1 ? ' link' : ' links') +
     (state.focus ? ' · ' + directories[state.focus] : '');
   byId('empty').hidden = state.nodes.length > 0;
 }
@@ -308,6 +330,15 @@ function layout() {
   // A deterministic grid keeps large repositories navigable. Small graphs get a short relaxation.
   nodes.forEach((node,i) => state.positions.set(node.id, {...node,
     x:(i % cols - (cols - 1)/2)*dx, y:(Math.floor(i/cols) - (rows - 1)/2)*dy}));
+  if (nodes.length <= 6) {
+    nodes.forEach((node, index) => {
+      const angle = index * 2 * Math.PI / nodes.length - (nodes.length === 2 ? 0 : Math.PI/2);
+      const point = state.positions.get(node.id);
+      point.x = Math.cos(angle)*145;
+      point.y = Math.sin(angle)*110;
+    });
+    return;
+  }
   if (nodes.length > 110 || !links.length) return;
   const points = Array.from(state.positions.values());
   for (let step=0; step<70; step++) {
@@ -320,7 +351,8 @@ function layout() {
     for (const e of links) {
       const a=state.positions.get(e.source), b=state.positions.get(e.target);
       const x=b.x-a.x, y=b.y-a.y, d=Math.hypot(x,y) || 1;
-      const f=(d-(isDir?170:115))*.013/d;
+      const spacing = isDir ? 170 : 115;
+      const f=(d-spacing)*.013/d;
       a.vx+=x*f; a.vy+=y*f; b.vx-=x*f; b.vy-=y*f;
     }
     for (const p of points) { p.x+=p.vx; p.y+=p.vy; }
@@ -385,6 +417,10 @@ function draw() {
   for (const p of positions.values()) {
     const r=radius(p), selected=p.id===active;
     ctx.globalAlpha=active===null||selected||neighbors.has(p.id)?1:.36;
+    if (s > .65 && positions.size < 150) {
+      ctx.beginPath();ctx.arc(p.x,p.y,r+7,0,Math.PI*2);
+      ctx.fillStyle=color(p.lang)+'25';ctx.fill();
+    }
     ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
     ctx.fillStyle=color(p.lang);ctx.fill();
     if (selected || p.cycle) {
@@ -393,8 +429,8 @@ function draw() {
     }
     if (s>.46 || selected || neighbors.has(p.id)) {
       const label=p.name.length>26?p.name.slice(0,24)+'…':p.name;
-      ctx.font='12px ui-monospace,monospace';
-      ctx.strokeStyle='#15101a';ctx.lineWidth=3;
+      ctx.font=Math.min(14/s,15)+'px ui-monospace,monospace';
+      ctx.strokeStyle='#15101a';ctx.lineWidth=4/s;
       ctx.strokeText(label,p.x,p.y+r+7);ctx.fillStyle='#f4eaf9';ctx.fillText(label,p.x,p.y+r+7);
     }
   }

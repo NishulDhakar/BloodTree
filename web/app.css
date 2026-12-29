@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   font: 14px system-ui, sans-serif;
-  background: #100e14;
+  background: #101014;
   color: #f1eaf5;
 }
 * { box-sizing: border-box; }
@@ -13,8 +13,8 @@ header, .notice {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 24px;
-  border-bottom: 1px solid #30283a;
-  background: #17141d;
+  border-bottom: 1px solid #2b2b33;
+  background: #141419;
 }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 750; }
 .mark {
@@ -34,7 +34,7 @@ header, .notice {
   flex: 1;
   color: inherit;
   font: inherit;
-  background: #100e14;
+  background: #101014;
   border: 1px solid #473950;
   border-radius: 7px;
   padding: 7px 11px;
@@ -54,7 +54,7 @@ button {
 button:hover { border-color: #ff829b; }
 button:focus-visible { outline: 2px solid #77d8ff; outline-offset: 2px; }
 #open { color: #1e1020; background: #ff829b; border-color: #ff829b; font-weight: 650; }
-.notice { min-height: 43px; color: #c4b7cb; font-size: 12px; padding-block: 8px; }
+.notice { order: 2; min-height: 31px; border-top: 1px solid #2b2b33; color: #c4b7cb; font-size: 12px; padding-block: 5px; }
 main { display: grid; flex: 1; min-height: 0; position: relative; }
 iframe { width: 100%; height: 100%; border: 0; min-height: 0; }
 .empty { margin: auto; padding: 36px; text-align: center; }
@@ -77,11 +77,16 @@ iframe { width: 100%; height: 100%; border: 0; min-height: 0; }
 @media (max-width: 480px) {
   header, .notice { padding-inline: 12px; }
   .brand { font-size: 16px; }
+  button { font-size: 12px; padding-inline: 8px; }
+  .github-form input { font-size: 16px; }
   .drop-label { display: none; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 850px) {
   header { flex-wrap: wrap; }
   .github-form { order: 1; flex-basis: 100%; max-width: none; }
   .drop-label { display: none; }
 }
+
+body.dragging iframe { pointer-events: none; }
+@media (max-width: 1000px) { .drop-label { display: none; } }

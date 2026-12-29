@@ -20,7 +20,8 @@ pub struct Resolution {
 }
 
 pub fn directory(path: str) -> str {
-    std.path.parent(path) ?? "."
+    let parent = std.path.parent(path) ?? "."
+    if parent.is_empty() { "." } else { parent }
 }
 
 priv fn file_id(files: [Source], path: str) -> Option<u64> {

@@ -10,19 +10,19 @@
 </head>
 <body>
   <header>
-    <div class="brand"><span aria-hidden="true" class="mark">↳</span> BloodTree</div>
+    <div class="brand"><span aria-hidden="true" class="mark">⑂</span> BloodTree</div>
     <form id="github-form" class="github-form">
       <input id="repository-url" type="text" aria-label="Public GitHub repository" placeholder="GitHub URL or owner/repo" maxlength="256" autocomplete="off" spellcheck="false" required>
       <button type="submit">Analyze GitHub</button>
     </form>
     <div class="actions">
-      <span class="drop-label">Drop folder here</span>
+      <span class="drop-label">Drop a folder</span>
       <button type="button" id="sample">Load sample</button>
       <button type="button" id="open">Open folder</button>
       <input type="file" id="picker" webkitdirectory multiple hidden>
     </div>
   </header>
-  <div class="notice"><span id="activity" role="status">Source files stay on this device.</span><button type="button" id="cancel" hidden>Cancel</button></div>
+  <footer class="notice"><span id="activity" role="status">Source files stay on this device.</span><button type="button" id="cancel" hidden>Cancel</button></footer>
   <main>
     <div class="empty" id="empty">
       <h1>Explore a codebase</h1>
