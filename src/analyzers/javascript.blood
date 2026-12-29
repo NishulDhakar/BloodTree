@@ -1,0 +1,42 @@
+namespace bloodtree
+
+priv fn add_js_import(ts: [Token], i: u64, mut out: Vec<Import>) {
+    if i < ts.len && ts[i].quoted && !ts[i].text.is_empty() {
+        out.push(Import { spec: ts[i].text.clone() })
+    }
+}
+
+pub fn javascript_imports(ts: [Token]) -> Vec<Import> {
+    let out: Vec<Import> = []
+    for i in 0..ts.len {
+        if ts[i].quoted || (i > 0 && token_is(ts, i - 1, ".")) { continue }
+        let next = i + 1
+        if token_is(ts, i, "require") || token_is(ts, i, "import") {
+            if token_is(ts, next, "(") {
+                if token_is(ts, next + 2, ")") { add_js_import(ts, next + 1, mut out) }
+                continue
+            }
+        }
+        if token_is(ts, i, "import") {
+            add_js_import(ts, next, mut out)
+        }
+        let reexport = token_is(ts, i, "export") && (token_is(ts, next, "{") || token_is(ts, next, "*") || token_is(ts, next, "type"))
+        if !(reexport || token_is(ts, i, "import")) || next == ts.len || ts[next].quoted || token_is(ts, next, ".") { continue }
+        let j = next
+        while j + 1 < ts.len && !token_is(ts, j, ";") && !token_is(ts, j, "import") && !token_is(ts, j, "export") && !ts[j].quoted {
+            if token_is(ts, j, "from") {
+                add_js_import(ts, j + 1, mut out)
+                break
+            }
+            j += 1
+        }
+    }
+    out
+}
+
+test "extracts JS reexports, side effects and literal calls" {
+    let found = extract("import {\nx\n} from './one'\nexport * from './two'\nimport './three'\nrequire('./four')\nimport(variable)\n// import './no'\nconst msg = \"require('no')\"", "JavaScript")
+    assert found.len() == 4
+    assert found[0].spec == "./one"
+    assert found[3].spec == "./four"
+}

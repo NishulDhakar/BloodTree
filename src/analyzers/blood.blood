@@ -1,0 +1,37 @@
+namespace bloodtree
+
+/// The first record carries the file's declared namespace. The remaining records
+/// are candidate namespace prefixes for dotted references.
+pub fn blood_references(ts: [Token]) -> Vec<Import> {
+    let declared = ""
+    let refs: Vec<str> = []
+    for i in 0..ts.len {
+        if !token_word(ts, i) || (i > 0 && token_is(ts, i - 1, ".")) { continue }
+        let declaration = token_is(ts, i, "namespace")
+        if !declaration && i > 0 && token_is(ts, i - 1, "namespace") { continue }
+        let start = if declaration { i + 1 } else { i }
+        if !token_word(ts, start) { continue }
+        let j = start + 1
+        while token_is(ts, j, ".") && token_word(ts, j + 1) { j += 2 }
+        if !declaration && j == start + 1 { continue }
+        let end = if declaration { j } else { j - 2 }
+        let name = ts[start].text.clone()
+        let part = start + 2
+        while part < end {
+            name.push(".")
+            name.push(ts[part].text)
+            part += 2
+        }
+        if declaration {
+            declared = move name
+        } else {
+            refs.push(move name)
+        }
+    }
+    refs.sort()
+    let out: Vec<Import> = [Import { spec: move declared, member: "namespace" }]
+    for i in 0..refs.len() {
+        if i == 0 || refs[i] != refs[i - 1] { out.push(Import { spec: refs[i].clone() }) }
+    }
+    out
+}

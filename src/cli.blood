@@ -1,0 +1,75 @@
+namespace bloodtree
+
+pub const HELP: str = """
+BloodTree — Visualize your entire codebase with one command.
+
+Usage: bloodtree [PATH] [--output FILE] [--format html|json] [--exclude GLOB]
+
+PATH defaults to the current directory. HTML defaults to bloodtree-report.html.
+JSON goes to stdout unless --output is specified. Repeat --exclude to add patterns.
+
+  --help, -h       Show usage
+  --version        Show version
+"""
+
+pub struct Arguments {
+    pub root: str = ".",
+    pub output: str = "",
+    pub format: str = "html",
+    pub excludes: Vec<str> = [],
+    pub action: str = "",
+    pub error: str = "",
+}
+
+pub fn arguments(args: [str]) -> Arguments {
+    let config = Arguments {}
+    let has_root = false
+    let i: u64 = 0
+    while i < args.len {
+        let arg = args[i]
+        i += 1
+        match arg {
+            "--help" | "-h" => {
+                config.action = "help"
+                return config
+            },
+            "--version" => {
+                config.action = "version"
+                return config
+            },
+            "--output" | "--format" | "--exclude" => {
+                if i == args.len || args[i].starts_with("--") || args[i].is_empty() {
+                    config.error = "missing value for $arg"
+                    return config
+                }
+                match arg {
+                    "--output" => config.output = args[i].clone(),
+                    "--format" => config.format = args[i].clone(),
+                    _ => config.excludes.push(args[i].clone()),
+                }
+                i += 1
+            },
+            _ => {
+                if has_root || arg.starts_with("-") {
+                    config.error = "unexpected argument: $arg"
+                    return config
+                }
+                config.root = arg.clone()
+                has_root = true
+            },
+        }
+    }
+    if config.format != "html" && config.format != "json" {
+        config.error = "format must be html or json"
+    }
+    config
+}
+
+test "parses CLI options and rejects bad arguments" {
+    let config = arguments(["app", "--format", "json", "--exclude", "dist"])
+    assert config.root == "app"
+    assert config.format == "json"
+    assert config.excludes[0] == "dist"
+    assert !arguments(["--output"]).error.is_empty()
+    assert !arguments(["--format", "xml"]).error.is_empty()
+}

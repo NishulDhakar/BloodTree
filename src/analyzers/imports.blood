@@ -1,0 +1,88 @@
+namespace bloodtree
+
+pub struct Import {
+    pub spec: str,
+    pub member: str = "",
+}
+
+pub struct Token {
+    pub text: str,
+    pub quoted: bool = false,
+}
+
+pub fn word_byte(c: u8) -> bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 36 || c >= 128
+}
+
+/// Tokenizes only the pieces needed by the dependency extractors.
+pub fn tokens(source: str, mode: str) -> Vec<Token> {
+    let out: Vec<Token> = []
+    let i: u64 = 0
+    let n = source.len()
+    while i < n {
+        let c = source.byte(i)
+        let next: u8 = if i + 1 < n { source.byte(i + 1) } else { 0 }
+        if c == 32 || c == 9 || c == 13 {
+            i += 1
+            continue
+        }
+        if (mode == "Python" && c == 35) || (mode != "Python" && c == 47 && next == 47) {
+            while i < n && source.byte(i) != 10 { i += 1 }
+            continue
+        }
+        if mode != "Python" && c == 47 && next == 42 {
+            i += 2
+            while i + 1 < n && !(source.byte(i) == 42 && source.byte(i + 1) == 47) { i += 1 }
+            i = std.num.min(i + 2, n)
+            continue
+        }
+        if c == 34 || c == 39 || c == 96 {
+            let triple = (mode == "Python" || mode == "Blood") && next == c && i + 2 < n && source.byte(i + 2) == c
+            let width: u64 = if triple { 3 } else { 1 }
+            i += width
+            let start = i
+            let escaped = false
+            while i < n {
+                let b = source.byte(i)
+                if b == c && (!triple || (i + 2 < n && source.byte(i + 1) == c && source.byte(i + 2) == c)) { break }
+                if b == 92 && i + 1 < n {
+                    escaped = true
+                    i += 2
+                } else {
+                    i += 1
+                }
+            }
+            if i < n && c != 96 && !triple && !escaped {
+                out.push(Token { text: source[start..i].clone(), quoted: true })
+            } else {
+                out.push(Token { text: "", quoted: true })
+            }
+            i = std.num.min(i + width, n)
+            continue
+        }
+        let start = i
+        i += 1
+        if word_byte(c) {
+            while i < n && word_byte(source.byte(i)) { i += 1 }
+        }
+        out.push(Token { text: source[start..i].clone() })
+    }
+    out
+}
+
+pub fn token_is(ts: [Token], i: u64, text: str) -> bool {
+    i < ts.len && !ts[i].quoted && ts[i].text == text
+}
+
+pub fn token_word(ts: [Token], i: u64) -> bool {
+    i < ts.len && !ts[i].quoted && !ts[i].text.is_empty() && word_byte(ts[i].text.byte(0))
+}
+
+pub fn extract(source: str, lang: str) -> Vec<Import> {
+    match lang {
+        "JavaScript" | "TypeScript" => javascript_imports(tokens(source, lang)),
+        "Python" => python_imports(tokens(source, lang)),
+        "Blood" => blood_references(tokens(source, lang)),
+        _ => [],
+    }
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "bloodtree"
+    version: "0.1.0"
+    toolchain: "0.0.26"
+    entry: "bloodtree.main"
+    deps: [Dep { name: "walk", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }, Dep { name: "graph", source: .Blood }]
+}

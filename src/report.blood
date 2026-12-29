@@ -1,0 +1,20 @@
+namespace bloodtree
+
+pub fn html_safe_json(json: str) -> str {
+    json.replace("<", "\\u003c")
+}
+
+pub fn html_report(report: Report) -> str {
+    let json = html_safe_json(std.json.encode(report))
+    let out = REPORT_HEAD.clone()
+    out.push(json)
+    out.push(REPORT_TAIL)
+    out
+}
+
+test "escapes HTML control sequences without changing JSON values" {
+    let value = "</script><img src=x> \" \\ \n"
+    let json = html_safe_json(std.json.encode(value))
+    assert !json.contains("<")
+    assert std.json.decode<str>(json)? == value
+}

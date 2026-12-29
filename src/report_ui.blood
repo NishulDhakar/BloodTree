@@ -1,0 +1,482 @@
+namespace bloodtree
+
+pub const REPORT_HEAD: str = """
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>BloodTree · Architecture report</title>
+<style>
+:root{color-scheme:dark;--page:#100e14;--panel:#17141d;--raised:#201b28;--line:#30283a;--text:#f1eaf5;--dim:#a69aae;--accent:#ff7590;--in:#77d8ff;--out:#c697ff;font:14px system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);height:100dvh;display:flex;flex-direction:column}button,input,select{font:inherit;color:inherit}button,select,input{background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:.5rem .75rem}button{cursor:pointer}button:hover,select:hover{border-color:var(--accent)}button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#352033}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--in);outline-offset:2px}
+header{height:66px;flex-shrink:0;display:flex;align-items:center;gap:16px;padding:0 23px;border-bottom:1px solid var(--line);background:var(--panel)}.mark{width:31px;height:31px;border:1px solid #834257;border-radius:9px;background:#381a2a;color:#ff829b;display:grid;place-items:center;font-size:19px}.brand{font-weight:800;font-size:19px;letter-spacing:-.04em}#repo{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:1px solid var(--line);padding-left:16px}.offline{margin-left:auto;color:#bbb1c6;font-size:12px;white-space:nowrap}.offline::before{content:'●';color:#78dcae;margin-right:6px}
+#stats{display:flex;flex-shrink:0;gap:1px;background:var(--line);border-bottom:1px solid var(--line);min-height:74px;overflow:auto}.metric{background:var(--panel);padding:12px 24px;flex:1;white-space:nowrap}.metric strong{font:600 23px ui-monospace,monospace;display:block}.metric span{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.12em}.metric:last-child strong{color:var(--accent)}
+main{display:grid;grid-template-columns:minmax(190px,235px) minmax(0,1fr) minmax(220px,265px);flex:1;min-height:0;overflow:hidden}aside{min-height:0;overflow:auto;background:var(--panel);padding:17px}.explorer{border-right:1px solid var(--line)}#details{border-left:1px solid var(--line)}h2{font-size:14px;margin:0 0 15px}h3{font-size:12px;margin:17px 0 7px;color:var(--dim)}p{line-height:1.5;overflow-wrap:anywhere}.muted{color:var(--dim)}#search{width:100%;margin-bottom:13px}details{margin:3px 0}details>div{padding-left:11px;border-left:1px solid var(--line);margin-left:5px}summary{padding:4px 0;cursor:pointer;overflow-wrap:anywhere;color:var(--dim)}.tree-item,.link{display:block;text-align:left;border:0;background:transparent;padding:5px 4px;width:100%;overflow-wrap:anywhere;font:12px ui-monospace,monospace;line-height:1.35}.tree-item:hover,.link:hover,.tree-item.active{background:var(--raised);color:var(--accent)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 7px 1px 0;background:var(--dot,var(--accent))}.folder-link{font-family:inherit;color:var(--dim)}.tag{display:inline-block;padding:4px 7px;background:var(--raised);border-radius:4px;color:var(--dim);font:11px ui-monospace,monospace;margin:2px 4px 2px 0}.tag.cycle{color:var(--accent)}
+.stage{position:relative;min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:radial-gradient(ellipse at 50% 45%,#201723 0%,#110e16 70%)}.toolbar,.status{display:flex;align-items:center;gap:7px;padding:12px;flex-wrap:wrap;background:#16121be6;z-index:1}.toolbar{border-bottom:1px solid var(--line)}.toolbar button,.toolbar select{font-size:12px}.status{border-top:1px solid var(--line);color:var(--dim);font-size:11px;justify-content:space-between}.legend{display:flex;gap:10px;flex-wrap:wrap}.zoom{position:absolute;bottom:54px;right:12px;display:flex;gap:4px}.zoom button{min-width:34px;padding:6px}.viewport{position:relative;min-height:0;overflow:hidden;background-image:radial-gradient(#3b3045 1px,transparent 1px);background-size:21px 21px}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--dim)}#empty[hidden]{display:none}
+@media(max-width:1000px){main{grid-template-columns:180px minmax(0,1fr) 200px}.metric{padding:10px 14px}aside{padding:12px}.toolbar{padding:8px}}
+@media(max-width:760px){body{height:auto;min-height:100dvh}main{grid-template-columns:1fr 1fr;flex:auto;overflow:visible}.stage{grid-column:1/-1;grid-row:1;height:58vh;min-height:330px}.explorer,#details{height:300px}header{padding:0 12px}.metric strong{font-size:18px}}
+</style>
+</head>
+<body>
+<header><div class="mark" aria-hidden="true">♧</div><span class="brand">BloodTree</span><span id="repo"></span><span class="offline">Offline report</span></header>
+<section id="stats" aria-label="Repository statistics"></section>
+<main>
+<aside class="explorer"><h2>Explorer</h2><input id="search" type="search" placeholder="Find a file…" aria-label="Search files and folders"><div id="tree"></div></aside>
+<section class="stage" aria-label="Dependency graph">
+<div class="toolbar"><button type="button" id="folders">Directories</button><button type="button" id="files">Files</button><select id="language" aria-label="Filter by language"><option value="">All languages</option></select><button type="button" id="cycles" aria-pressed="false">Cycles</button><button type="button" id="reset">Reset view</button></div>
+<div class="viewport"><canvas id="graph" tabindex="0" aria-label="Dependency graph. Use the explorer to select nodes with the keyboard. Arrow keys pan. Plus and minus zoom."></canvas><div id="empty" hidden>No matching nodes</div></div>
+<div class="zoom"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div>
+<div class="status"><span id="status" aria-live="polite"></span><div class="legend"><span><i class="dot" style="--dot:var(--in)"></i>Incoming</span><span><i class="dot" style="--dot:var(--out)"></i>Outgoing</span><span><i class="dot"></i>Cycle</span></div></div>
+</section>
+<aside id="details" aria-label="Selection and repository details"></aside>
+</main>
+<script id="report-data" type="application/json">
+"""
+
+pub const REPORT_TAIL: str = """
+</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const report = JSON.parse(byId('report-data').textContent);
+const {files, directories, edges, relations, metrics} = report;
+const nf = new Intl.NumberFormat();
+const fmt = value => nf.format(value);
+const leaf = path => path === '.' ? 'Root' : path.split('/').pop();
+const color = lang => ({
+  Blood:'#ff7893', JavaScript:'#f2cd72', TypeScript:'#77b1ff', Python:'#72dfbd',
+  Rust:'#ffa878', Go:'#67d9ee', CSS:'#cf9bff', HTML:'#f29379', JSON:'#a8cda3',
+  Markdown:'#a6a0c5', Directory:'#de9cff'
+}[lang] || '#b6aec7');
+const element = (tag, text, className) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+};
+const button = (text, click, className) => {
+  const node = element('button', text, className);
+  node.type = 'button';
+  node.addEventListener('click', click);
+  return node;
+};
+const cyclic = new Map();
+relations.cycles.forEach(group => group.forEach(id => cyclic.set(id, group)));
+const externalByFile = groupBySource(report.external);
+const unresolvedByFile = groupBySource(report.unresolved);
+function groupBySource(refs) {
+  const groups = new Map();
+  for (const ref of refs) {
+    if (!groups.has(ref.source)) groups.set(ref.source, []);
+    groups.get(ref.source).push(ref);
+  }
+  return groups;
+}
+const filesByDir = directories.map(() => []);
+for (const file of files) filesByDir[file.directory].push(file.id);
+const directoryIds = new Map(directories.map((path, id) => [path, id]));
+const topDir = directories.map(path => directoryIds.get(path.split('/')[0]) ?? 0);
+const directoryChildren = directories.map(() => []);
+for (let id = 1; id < directories.length; id++) {
+  const path = directories[id];
+  const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
+  directoryChildren[directoryIds.get(parent) ?? 0].push(id);
+}
+const expanded = new Set([0]);
+const canvas = byId('graph');
+const ctx = canvas.getContext('2d');
+const state = {mode:files.length > 140 ? 'folders' : 'files', selection:null, focus:0, query:'', language:'', cycles:false,
+  nodes:[], links:[], positions:new Map(), x:0, y:0, scale:1, width:0, height:0, frame:0};
+byId('repo').textContent = report.repository;
+document.title = report.repository + ' · BloodTree';
+for (const [value, label] of [[metrics.files,'Files'],[metrics.directories,'Directories'],[metrics.lines,'Lines'],
+  [metrics.internal,'Internal edges'],[metrics.packages.length,'External packages'],[metrics.cycles,'Cycle groups']]) {
+  const metric = element('div', undefined, 'metric');
+  metric.append(element('strong', fmt(value)), element('span', label));
+  byId('stats').append(metric);
+}
+for (const lang of metrics.languages) {
+  const option = element('option', lang.language);
+  option.value = lang.language;
+  byId('language').append(option);
+}
+const matches = file => (!state.language || file.language === state.language) &&
+  (!state.cycles || cyclic.has(file.id)) && (!state.query || file.path.toLowerCase().includes(state.query));
+function inFocus(dir) {
+  return state.focus === 0 || dir === state.focus || directories[dir].startsWith(directories[state.focus] + '/');
+}
+function select(type, id) {
+  const previous = state.mode;
+  const focus = state.focus;
+  state.selection = {type, id};
+  if (type === 'file') {
+    if (!inFocus(files[id].directory)) state.focus = 0;
+    state.mode = 'files';
+  }
+  if (previous !== state.mode || focus !== state.focus) {
+    render();
+    return;
+  }
+  state.active = type === (state.mode === 'folders' ? 'dir' : 'file') && state.positions.has(id) ? id : null;
+  for (const row of byId('tree').querySelectorAll('[data-file]')) {
+    row.classList.toggle('active', type === 'file' && Number(row.dataset.file) === id);
+  }
+  details();
+  schedule();
+}
+function folderRow(id, matchingDirs) {
+  if (id !== 0 && matchingDirs && !matchingDirs.has(id)) return null;
+  const group = element('details');
+  const searching = !!state.query;
+  group.open = expanded.has(id) || searching;
+  group.append(element('summary', '▱ ' + leaf(directories[id])));
+  const populate = () => {
+    if (group.childElementCount > 1) return;
+    const children = element('div');
+    children.append(button('View directory', () => select('dir', id), 'tree-item folder-link'));
+    for (const child of directoryChildren[id]) {
+      const row = folderRow(child, matchingDirs);
+      if (row) children.append(row);
+    }
+    for (const file of filesByDir[id]) {
+      if (!matches(files[file])) continue;
+      const row = button(leaf(files[file].path), () => select('file', file), 'tree-item');
+      row.dataset.file = file;
+      const dot = element('i', undefined, 'dot');
+      dot.style.setProperty('--dot', color(files[file].language));
+      row.prepend(dot);
+      row.classList.toggle('active', state.selection?.type === 'file' && state.selection.id === file);
+      children.append(row);
+    }
+    group.append(children);
+  };
+  if (group.open) populate();
+  group.addEventListener('toggle', () => {
+    if (group.open) populate();
+    if (searching) return;
+    if (group.open) expanded.add(id);
+    else expanded.delete(id);
+  });
+  return group;
+}
+function treeMatches() {
+  if (!state.query && !state.language && !state.cycles) return null;
+  const found = new Set([0]);
+  const add = id => {
+    let path = directories[id];
+    while (!found.has(id)) {
+      found.add(id);
+      path = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
+      id = directoryIds.get(path) ?? 0;
+    }
+  };
+  for (const file of files) if (matches(file)) add(file.directory);
+  if (state.query && !state.language && !state.cycles) {
+    directories.forEach((path,id) => { if (path.toLowerCase().includes(state.query)) add(id); });
+  }
+  return found;
+}
+function details() {
+  const panel = byId('details');
+  const selected = state.selection;
+  panel.replaceChildren();
+  const add = (tag, value, cls) => panel.append(element(tag, value, cls));
+  const openFile = id => select('file', id);
+  const fileList = (title, ids) => {
+    add('h3', title + ' · ' + fmt(ids.length));
+    for (const id of ids.slice(0, 80)) panel.append(button(files[id].path, () => openFile(id), 'link'));
+    if (ids.length > 80) add('p', fmt(ids.length - 80) + ' more', 'muted');
+  };
+  if (selected?.type === 'file') {
+    const file = files[selected.id];
+    add('h2', leaf(file.path));
+    add('p', file.path, 'muted');
+    add('span', file.language, 'tag');
+    add('span', fmt(file.lines) + ' lines', 'tag');
+    add('span', fmt(file.bytes) + ' B', 'tag');
+    const cycle = cyclic.get(file.id);
+    if (cycle) {
+      add('p', 'Circular dependency', 'tag cycle');
+      fileList('Cycle members', cycle);
+    }
+    fileList('Imports', relations.outgoing[file.id]);
+    fileList('Imported by', relations.incoming[file.id]);
+    for (const [label, refs] of [['External', externalByFile.get(file.id)], ['Unresolved', unresolvedByFile.get(file.id)]]) {
+      if (!refs?.length) continue;
+      add('h3', label);
+      for (const ref of refs) add('p', ref.spec, 'tag');
+    }
+  } else if (selected?.type === 'dir') {
+    const path = directories[selected.id];
+    add('h2', leaf(path));
+    add('p', path, 'muted');
+    panel.append(button('Explore files', () => {
+      state.focus = selected.id;
+      state.mode = 'files';
+      state.selection = null;
+      render();
+    }));
+    fileList('Direct files', filesByDir[selected.id]);
+    add('h3', 'Subdirectories');
+    for (const id of directoryChildren[selected.id]) panel.append(button(directories[id], () => select('dir', id), 'link'));
+  } else {
+    add('h2', 'Repository overview');
+    add('p', fmt(relations.components.length) + ' connected components · ' + fmt(metrics.unresolved) + ' unresolved imports', 'muted');
+    if (metrics.skipped) add('p', fmt(metrics.skipped) + ' skipped entries', 'muted');
+    if (state.focus) panel.append(button('Clear directory focus', () => {state.focus = 0; render();}));
+    add('h3', 'Languages');
+    for (const lang of metrics.languages) add('span', lang.language + ' ' + fmt(lang.files), 'tag');
+    if (relations.cycles.length) {
+      add('h3', 'Circular dependencies');
+      for (const group of relations.cycles.slice(0, 15)) panel.append(button(files[group[0]].path + ' · ' + group.length + ' files',
+        () => select('file', group[0]), 'link'));
+    }
+    fileList('Most imported', metrics.most_imported);
+    if (metrics.top_imported_impact) add('p', fmt(metrics.top_imported_impact) + ' files depend on the top result directly or indirectly.', 'muted');
+    fileList('Largest files', metrics.largest);
+    fileList('Most dependencies', metrics.most_dependencies);
+    if (metrics.packages.length) add('p', metrics.packages.slice(0, 30).join(', '), 'muted');
+  }
+}
+function graphData() {
+  const visible = files.filter(file => matches(file) && inFocus(file.directory));
+  const isDir = state.mode === 'folders';
+  const selected = state.selection;
+  const grouped = new Map();
+  if (isDir) {
+    if (!state.query && !state.language && !state.cycles) {
+      for (const id of directoryChildren[0]) grouped.set(id, 0);
+    } else if (state.query && !state.language && !state.cycles) {
+      for (let id = 1; id < directories.length; id++) {
+        if (directories[id].toLowerCase().includes(state.query)) grouped.set(topDir[id], 0);
+      }
+    }
+    for (const file of visible) {
+      const id = topDir[file.directory];
+      grouped.set(id, (grouped.get(id) || 0) + 1);
+    }
+    state.nodes = Array.from(grouped, ([id,count]) => ({id, name:leaf(directories[id]), lang:'Directory', count}))
+      .sort((a,b) => a.id - b.id);
+    const links = new Map();
+    const layers = state.query || state.language || state.cycles ? edges : report.directory_edges;
+    const filtered = layers === edges;
+    const allowed = new Set(visible.map(file => file.id));
+    for (const edge of layers) {
+      if (filtered && (!allowed.has(edge.source) || !allowed.has(edge.target))) continue;
+      const source = topDir[filtered ? files[edge.source].directory : edge.source];
+      const target = topDir[filtered ? files[edge.target].directory : edge.target];
+      if (!grouped.has(source) || !grouped.has(target)) continue;
+      const key = source + ':' + target;
+      if (!links.has(key)) links.set(key, {source,target,count:0,cycle:false});
+      const link = links.get(key);
+      link.count += edge.count || 1;
+      link.cycle ||= filtered && cyclic.has(edge.source) && cyclic.get(edge.source) === cyclic.get(edge.target);
+    }
+    state.links = Array.from(links.values());
+  } else {
+    const allowed = new Set(visible.map(file => file.id));
+    state.nodes = visible.map(file => ({id:file.id,name:leaf(file.path),lang:file.language,cycle:cyclic.has(file.id)}));
+    state.links = edges.filter(edge => allowed.has(edge.source) && allowed.has(edge.target))
+      .map(edge => ({...edge,count:1,cycle:cyclic.has(edge.source) && cyclic.get(edge.source) === cyclic.get(edge.target)}));
+  }
+  if (selected) {
+    const type = isDir ? 'dir' : 'file';
+    if (selected.type === type && state.nodes.some(node => node.id === selected.id)) state.active = selected.id;
+    else state.active = null;
+  } else state.active = null;
+  const directed = new Set(state.links.map(edge => edge.source + ':' + edge.target));
+  for (const edge of state.links) edge.reciprocal = directed.has(edge.target + ':' + edge.source);
+  const kind = isDir ? 'directories' : 'files';
+  byId('status').textContent = fmt(state.nodes.length) + ' ' + kind + ' · ' + fmt(state.links.length) + ' links' +
+    (state.focus ? ' · ' + directories[state.focus] : '');
+  byId('empty').hidden = state.nodes.length > 0;
+}
+function layout() {
+  const {nodes, links, width, height} = state;
+  const isDir = state.mode === 'folders';
+  const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length * Math.max(.75,width / Math.max(height,1)))));
+  const rows = Math.ceil(nodes.length / cols);
+  const dx = isDir ? 156 : 124;
+  const dy = isDir ? 104 : 76;
+  state.positions = new Map();
+  if (nodes.length < 2) {
+    if (nodes.length) state.positions.set(nodes[0].id, {...nodes[0],x:0,y:0});
+    return;
+  }
+  // A deterministic grid keeps large repositories navigable. Small graphs get a short relaxation.
+  nodes.forEach((node,i) => state.positions.set(node.id, {...node,
+    x:(i % cols - (cols - 1)/2)*dx, y:(Math.floor(i/cols) - (rows - 1)/2)*dy}));
+  if (nodes.length > 110 || !links.length) return;
+  const points = Array.from(state.positions.values());
+  for (let step=0; step<70; step++) {
+    for (const p of points) { p.vx = -p.x*.012; p.vy = -p.y*.012; }
+    for (let i=0; i<points.length; i++) for (let j=i+1; j<points.length; j++) {
+      const a=points[i], b=points[j], x=a.x-b.x, y=a.y-b.y;
+      const d2=x*x+y*y+16, f=4200/d2/Math.sqrt(d2);
+      a.vx+=x*f; a.vy+=y*f; b.vx-=x*f; b.vy-=y*f;
+    }
+    for (const e of links) {
+      const a=state.positions.get(e.source), b=state.positions.get(e.target);
+      const x=b.x-a.x, y=b.y-a.y, d=Math.hypot(x,y) || 1;
+      const f=(d-(isDir?170:115))*.013/d;
+      a.vx+=x*f; a.vy+=y*f; b.vx-=x*f; b.vy-=y*f;
+    }
+    for (const p of points) { p.x+=p.vx; p.y+=p.vy; }
+  }
+}
+function fit() {
+  let extentX=80, extentY=55;
+  for (const p of state.positions.values()) {
+    extentX=Math.max(extentX,Math.abs(p.x)+72);
+    extentY=Math.max(extentY,Math.abs(p.y)+45);
+  }
+  state.x=0; state.y=0;
+  state.scale=Math.min(1.55, Math.max(.025, Math.min(state.width/(2*extentX),state.height/(2*extentY))*.92));
+  schedule();
+}
+function schedule() {
+  if (!state.frame) state.frame = requestAnimationFrame(draw);
+}
+function radius(p) {
+  return state.mode === 'folders' ? 9 + Math.min(14,Math.log1p(p.count)*2) : 6.5;
+}
+function draw() {
+  state.frame=0;
+  const {width:w,height:h,scale:s,x,y,positions,links,active}=state;
+  const ratio=devicePixelRatio || 1;
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.translate(w/2+x,h/2+y);
+  ctx.scale(s,s);
+  const neighbors=new Set();
+  for (const e of links) {
+    const a=positions.get(e.source), b=positions.get(e.target);
+    const incoming=e.target===active, outgoing=e.source===active, hot=incoming||outgoing;
+    if (hot) {neighbors.add(a.id);neighbors.add(b.id);}
+    ctx.strokeStyle=incoming?'#77d8ff':outgoing?'#c697ff':e.cycle?'#ff7590':'#756483';
+    ctx.fillStyle=ctx.strokeStyle;
+    ctx.globalAlpha=hot?1:active!==null ? .15 : e.cycle ? .85 : .54;
+    ctx.lineWidth=(hot?2:1+Math.min(2,Math.log1p(e.count)*.32))/s;
+    const dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy);
+    ctx.beginPath();
+    if (!dist) {
+      ctx.arc(a.x+radius(a)*.9,a.y-radius(a)*.9,radius(a)*.85,0,Math.PI*2);
+      ctx.stroke();
+      continue;
+    }
+    const ux=dx/dist, uy=dy/dist;
+    const curve=e.reciprocal ? Math.min(30,dist*.26) : 0;
+    const cx=(a.x+b.x)/2-uy*curve, cy=(a.y+b.y)/2+ux*curve;
+    const fromLength=Math.hypot(cx-a.x,cy-a.y), toLength=Math.hypot(b.x-cx,b.y-cy);
+    const tx=(b.x-cx)/toLength, ty=(b.y-cy)/toLength;
+    const bx=b.x-tx*(radius(b)+2), by=b.y-ty*(radius(b)+2);
+    ctx.moveTo(a.x+(cx-a.x)/fromLength*radius(a),a.y+(cy-a.y)/fromLength*radius(a));
+    ctx.quadraticCurveTo(cx,cy,bx,by);ctx.stroke();
+    if (s>.23 || hot) {
+      const size=5/s;
+      ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx-size*(tx+ty*.52),by-size*(ty-tx*.52));
+      ctx.lineTo(bx-size*(tx-ty*.52),by-size*(ty+tx*.52));ctx.closePath();ctx.fill();
+    }
+  }
+  ctx.textAlign='center';
+  ctx.textBaseline='top';
+  for (const p of positions.values()) {
+    const r=radius(p), selected=p.id===active;
+    ctx.globalAlpha=active===null||selected||neighbors.has(p.id)?1:.36;
+    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
+    ctx.fillStyle=color(p.lang);ctx.fill();
+    if (selected || p.cycle) {
+      ctx.beginPath();ctx.arc(p.x,p.y,r+4,0,Math.PI*2);
+      ctx.strokeStyle=selected?'#fff1f9':'#ff7590';ctx.lineWidth=1.5/s;ctx.stroke();
+    }
+    if (s>.46 || selected || neighbors.has(p.id)) {
+      const label=p.name.length>26?p.name.slice(0,24)+'…':p.name;
+      ctx.font='12px ui-monospace,monospace';
+      ctx.strokeStyle='#15101a';ctx.lineWidth=3;
+      ctx.strokeText(label,p.x,p.y+r+7);ctx.fillStyle='#f4eaf9';ctx.fillText(label,p.x,p.y+r+7);
+    }
+  }
+  ctx.globalAlpha=1;
+}
+function render() {
+  byId('folders').setAttribute('aria-pressed',String(state.mode==='folders'));
+  byId('files').setAttribute('aria-pressed',String(state.mode==='files'));
+  byId('cycles').setAttribute('aria-pressed',String(state.cycles));
+  graphData();
+  const root = folderRow(0, treeMatches());
+  byId('tree').replaceChildren(root);
+  details();
+  layout();
+  fit();
+}
+function zoom(factor, px=state.width/2, py=state.height/2) {
+  const prev=state.scale, scale=Math.max(.018,Math.min(5,prev*factor));
+  const cx=px-state.width/2, cy=py-state.height/2;
+  state.x=cx-(cx-state.x)*(scale/prev);state.y=cy-(cy-state.y)*(scale/prev);
+  state.scale=scale;schedule();
+}
+let pointer=null;
+canvas.addEventListener('pointerdown',e=>{
+  if (e.button!==0) return;
+  pointer={id:e.pointerId,x:e.clientX,y:e.clientY,dx:state.x,dy:state.y};
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if (pointer?.id!==e.pointerId) return;
+  state.x=pointer.dx+e.clientX-pointer.x;state.y=pointer.dy+e.clientY-pointer.y;schedule();
+});
+canvas.addEventListener('pointercancel',()=>{pointer=null;});
+canvas.addEventListener('pointerup',e=>{
+  if (pointer?.id!==e.pointerId) return;
+  const click=Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<5;
+  pointer=null;
+  if (!click) return;
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.clientX-rect.left-state.width/2-state.x)/state.scale;
+  const y=(e.clientY-rect.top-state.height/2-state.y)/state.scale;
+  let enabled=null, best=Infinity;
+  for (const p of state.positions.values()) {
+    const distance=Math.hypot(x-p.x,y-p.y);
+    if (distance<Math.max(radius(p)+5,8/state.scale) && distance<best) {enabled=p;best=distance;}
+  }
+  if (enabled) select(state.mode==='folders'?'dir':'file',enabled.id);
+  else {state.selection=null;state.active=null;details();schedule();}
+});
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  zoom(Math.exp(-Math.max(-120,Math.min(120,e.deltaY))*.004),e.offsetX,e.offsetY);
+},{passive:false});
+canvas.addEventListener('keydown',e=>{
+  const moves={ArrowLeft:[28,0],ArrowRight:[-28,0],ArrowUp:[0,28],ArrowDown:[0,-28]};
+  if (moves[e.key]) {state.x+=moves[e.key][0];state.y+=moves[e.key][1];schedule();}
+  else if (e.key==='+' || e.key==='=') zoom(1.25);
+  else if (e.key==='-') zoom(.8);
+  else return;
+  e.preventDefault();
+});
+byId('zoom-in').onclick=()=>zoom(1.25);
+byId('zoom-out').onclick=()=>zoom(.8);
+let searchFrame=0;
+byId('search').oninput=e=>{
+  state.query=e.target.value.trim().toLowerCase();
+  cancelAnimationFrame(searchFrame);
+  searchFrame=requestAnimationFrame(render);
+};
+byId('language').onchange=e=>{state.language=e.target.value;render();};
+byId('cycles').onclick=()=>{state.cycles=!state.cycles;render();};
+byId('folders').onclick=()=>{state.mode='folders';state.focus=0;render();};
+byId('files').onclick=()=>{state.mode='files';state.focus=0;render();};
+byId('reset').onclick=()=>{layout();fit();};
+new ResizeObserver(()=>{
+  const rect=canvas.getBoundingClientRect(), ratio=devicePixelRatio||1;
+  state.width=rect.width;state.height=rect.height;
+  canvas.width=Math.max(1,Math.round(rect.width*ratio));canvas.height=Math.max(1,Math.round(rect.height*ratio));
+  layout();fit();
+}).observe(canvas);
+render();
+</script>
+</body>
+</html>
+"""

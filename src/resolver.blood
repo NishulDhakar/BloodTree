@@ -1,0 +1,170 @@
+namespace bloodtree
+
+@derive(Copy, Eq, Hash, std.Json)
+pub struct Edge {
+    pub source: u64,
+    pub target: u64,
+}
+
+@derive(std.Json)
+pub struct Reference {
+    pub source: u64,
+    pub spec: str,
+    pub package: str = "",
+}
+
+pub struct Resolution {
+    pub edges: Vec<Edge> = [],
+    pub external: Vec<Reference> = [],
+    pub unresolved: Vec<Reference> = [],
+}
+
+pub fn directory(path: str) -> str {
+    std.path.parent(path) ?? "."
+}
+
+priv fn file_id(files: [Source], path: str) -> Option<u64> {
+    let lo: u64 = 0
+    let hi = files.len
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        match std.Ord.cmp(files[mid].path, path) {
+            .Less => lo = mid + 1,
+            .Greater => hi = mid,
+            .Equal => return .Some(mid),
+        }
+    }
+    .None
+}
+
+priv fn js_target(files: [Source], path: str) -> Option<u64> {
+    if path == ".." || path.starts_with("../") { return .None }
+    if file_id(files, path) is .Some(id) { return .Some(id) }
+    let suffixes: Vec<str> = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"]
+    for suffix in suffixes {
+        if file_id(files, "$path$suffix") is .Some(id) { return .Some(id) }
+    }
+    let ext = std.path.extension(path) ?? ""
+    let mapped = match ext {
+        "js" => ".ts",
+        "jsx" => ".tsx",
+        "mjs" => ".mts",
+        "cjs" => ".cts",
+        _ => "",
+    }
+    if !mapped.is_empty() {
+        let stem = path[0..path.len() - ext.len() - 1]
+        if file_id(files, "$stem$mapped") is .Some(id) { return .Some(id) }
+    }
+    let index = std.path.join(path, "index")
+    for suffix in suffixes {
+        if file_id(files, "$index$suffix") is .Some(id) { return .Some(id) }
+    }
+    .None
+}
+
+priv fn python_module(files: [Source], path: str) -> Option<u64> {
+    let init = std.path.join(path, "__init__")
+    for stem in [init, path.clone()] {
+        if file_id(files, "$stem.py") is .Some(id) { return .Some(id) }
+        if file_id(files, "$stem.pyi") is .Some(id) { return .Some(id) }
+    }
+    .None
+}
+
+priv fn python_target(files: [Source], file: Source, imp: Import) -> Option<u64> {
+    let base = "."
+    let dots: u64 = 0
+    while dots < imp.spec.len() && imp.spec.byte(dots) == 46 { dots += 1 }
+    if dots > 0 {
+        base = directory(file.path)
+        for _ in 1..dots {
+            if base == "." { return .None }
+            base = directory(base)
+        }
+    }
+    let module = imp.spec[dots..imp.spec.len()].clone().replace(".", "/")
+    let path = std.path.normalize(std.path.join(base, module))
+    for prefix in [path.clone(), std.path.join("src", path)] {
+        if !imp.member.is_empty() && imp.member != "*" {
+            let child = std.path.normalize(std.path.join(prefix, imp.member.replace(".", "/")))
+            if python_module(files, child) is .Some(id) { return .Some(id) }
+        }
+        if python_module(files, prefix) is .Some(id) { return .Some(id) }
+        if dots > 0 { break }
+    }
+    .None
+}
+
+priv fn package_name(spec: str, python: bool) -> str {
+    let parts = spec.split(if python { "." } else { "/" })
+    if !python && spec.starts_with("@") && parts.len() >= 2 {
+        return "${parts[0]}/${parts[1]}"
+    }
+    parts[0].clone()
+}
+
+priv fn blood_target(namespaces: std.SecureMap<str, u64>, spec: str) -> Option<u64> {
+    let end = spec.len()
+    loop {
+        let name = spec[0..end]
+        if namespaces.get_cloned(name) is .Some(id) {
+            if id == std.u64.MAX { return .None }
+            return .Some(id)
+        }
+        end = std.text.rfind(name, ".") ?? return .None
+    }
+}
+
+pub fn resolve(files: [Source]) -> Resolution needs { std.sys.Random } fails { std.sys.IoError } {
+    let namespaces = std.SecureMap.new<str, u64>()?
+    for i in 0..files.len {
+        let file = files[i]
+        if file.language != "Blood" || file.imports.is_empty() || file.imports[0].spec.is_empty() { continue }
+        let name = file.imports[0].spec
+        let id = if namespaces.contains(name) { std.u64.MAX } else { i }
+        namespaces.insert(name.clone(), id)
+    }
+    let result = Resolution {}
+    let missing = std.SecureMap.new<str, bool>()?
+    for i in 0..files.len {
+        let file = files[i]
+        let targets = std.Set.new<u64>()
+        missing.clear()
+        let python = file.language == "Python"
+        let blood = file.language == "Blood"
+        for imp in file.imports {
+            if blood && imp.member == "namespace" { continue }
+            let local = imp.spec.starts_with(".") || (!python && imp.spec.starts_with("/"))
+            let target: Option<u64> = if blood {
+                blood_target(namespaces, imp.spec)
+            } else if python {
+                python_target(files, file, imp)
+            } else if local {
+                let path = if imp.spec.starts_with("/") { imp.spec[1..imp.spec.len()].clone() } else { std.path.join(directory(file.path), imp.spec) }
+                js_target(files, std.path.normalize(path))
+            } else {
+                .None
+            }
+            if target is .Some(id) {
+                if (!blood || id != i) && targets.insert(id) {
+                    result.edges.push(Edge { source: i, target: id })
+                }
+            } else if !blood {
+                let spec = if imp.member.is_empty() { imp.spec.clone() } else { "${imp.spec} import ${imp.member}" }
+                if !missing.contains(spec) {
+                    missing.insert(spec.clone(), true)
+                    if local {
+                        result.unresolved.push(Reference { source: i, spec: move spec })
+                    } else {
+                        result.external.push(Reference { source: i, spec: move spec, package: package_name(imp.spec, python) })
+                    }
+                }
+            }
+        }
+    }
+    result.edges.sort_by { a, b =>
+        if a.source == b.source { std.Ord.cmp(a.target, b.target) } else { std.Ord.cmp(a.source, b.source) }
+    }
+    result
+}

@@ -1,0 +1,104 @@
+namespace bloodtree
+
+@derive(std.Json)
+pub struct Relations {
+    pub outgoing: Vec<Vec<u64>>,
+    pub incoming: Vec<Vec<u64>>,
+    pub components: Vec<Vec<u64>>,
+    pub cycles: Vec<Vec<u64>>,
+}
+
+priv fn component_ids(c: graph.Components, i: u64) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    for node in c.component(i) { ids.push(node.index()) }
+    ids.sort()
+    ids
+}
+
+pub fn relations(count: u64, edges: [Edge]) -> Relations fails { graph.Error } {
+    let pairs: Vec<(graph.NodeId, graph.NodeId)> = []
+    for edge in edges { pairs.push((graph.NodeId.new(edge.source)?, graph.NodeId.new(edge.target)?)) }
+    let g = graph.CsrDiGraph.from_edges(count, pairs)?
+    let reverse = g.reversed()
+    let outgoing: Vec<Vec<u64>> = []
+    let incoming: Vec<Vec<u64>> = []
+    for i in 0..count {
+        let node = graph.NodeId.new(i)?
+        let out: Vec<u64> = []
+        let back: Vec<u64> = []
+        for id in g.neighbor_ids_raw(node)? { out.push(id.to_u64()) }
+        for id in reverse.neighbor_ids_raw(node)? { back.push(id.to_u64()) }
+        outgoing.push(move out)
+        incoming.push(move back)
+    }
+    let weak = g.connected_components()
+    let strong = g.tarjan_scc()
+    let components: Vec<Vec<u64>> = []
+    let cycles: Vec<Vec<u64>> = []
+    for i in 0..weak.len() { components.push(component_ids(weak, i)) }
+    for i in 0..strong.len() {
+        let ids = component_ids(strong, i)
+        if ids.len() > 1 || outgoing[ids[0]].contains(ids[0]) { cycles.push(move ids) }
+    }
+    cycles.sort_by { a, b => std.Ord.cmp(a[0], b[0]) }
+    Relations { outgoing: move outgoing, incoming: move incoming, components: move components, cycles: move cycles }
+}
+
+pub fn reachable(edges: [Vec<u64>], start: u64) -> Vec<u64> {
+    let visited = Vec.filled(edges.len, false)
+    let queue: Vec<u64> = []
+    if start >= edges.len { return queue }
+    queue.push(start)
+    visited[start] = true
+    let i: u64 = 0
+    while i < queue.len() {
+        for target in edges[queue[i]] {
+            if !visited[target] {
+                visited[target] = true
+                queue.push(target)
+            }
+        }
+        i += 1
+    }
+    queue
+}
+
+@derive(Copy, std.Json)
+pub struct DirectoryEdge {
+    pub source: u64,
+    pub target: u64,
+    pub count: u64,
+}
+
+pub fn aggregate(file_dirs: [u64], edges: [Edge]) -> Vec<DirectoryEdge> {
+    let counts = Map.new<Edge, u64>()
+    for edge in edges {
+        let source = file_dirs[edge.source]
+        let target = file_dirs[edge.target]
+        let key = Edge { source, target }
+        let count = counts.lookup(key) ?? 0
+        counts.insert(key, count + 1)
+    }
+    let result: Vec<DirectoryEdge> = []
+    counts.for_each { edge, count => result.push(DirectoryEdge { source: edge.source, target: edge.target, count }) }
+    result
+}
+
+test "reports directed cycles, weak components, and reachability" {
+    let edges: Vec<Edge> = [
+        Edge { source: 0, target: 1 },
+        Edge { source: 1, target: 0 },
+        Edge { source: 1, target: 2 },
+        Edge { source: 3, target: 3 },
+    ]
+    let g = relations(5, edges)?
+    assert g.cycles.len() == 2
+    assert g.cycles[0] == [0, 1]
+    assert g.cycles[1] == [3]
+    assert g.components.len() == 3
+    assert g.incoming[2] == [1]
+    assert reachable(g.outgoing, 0) == [0, 1, 2]
+    assert reachable(g.incoming, 2) == [2, 1, 0]
+    let dirs = aggregate([0, 0, 1, 1, 2], edges)
+    assert dirs[0].count == 2
+}

@@ -1,0 +1,160 @@
+namespace bloodtree
+
+pub struct Source {
+    pub path: str,
+    pub language: str,
+    pub bytes: u64,
+    pub lines: u64,
+    pub imports: Vec<Import>,
+}
+
+pub struct Scan {
+    pub files: Vec<Source> = [],
+    pub directories: Vec<str> = [],
+    pub skipped: u64 = 0,
+}
+
+pub fn language(path: str) -> str {
+    let ext = std.text.ascii_lower_str(std.path.extension(path) ?? "")
+    match ext {
+        "js" | "jsx" | "mjs" | "cjs" => "JavaScript",
+        "ts" | "tsx" | "mts" | "cts" => "TypeScript",
+        "py" | "pyi" => "Python",
+        "blood" => "Blood",
+        "rs" => "Rust",
+        "go" => "Go",
+        "c" | "h" => "C",
+        "cpp" | "cc" | "cxx" | "hpp" => "C++",
+        "cs" => "C#",
+        "java" => "Java",
+        "kt" | "kts" => "Kotlin",
+        "swift" => "Swift",
+        "rb" => "Ruby",
+        "php" => "PHP",
+        "sh" | "zsh" | "bash" => "Shell",
+        "html" | "htm" => "HTML",
+        "css" | "scss" => "CSS",
+        "json" => "JSON",
+        "yaml" | "yml" => "YAML",
+        "toml" => "TOML",
+        "md" => "Markdown",
+        "sql" => "SQL",
+        _ => "",
+    }
+}
+
+priv fn line_count(data: [u8]) -> u64 {
+    if data.len == 0 { return 0 }
+    let count: u64 = 0
+    for byte in data {
+        if byte == 10 { count += 1 }
+    }
+    if data[data.len - 1] != 10 { count += 1 }
+    count
+}
+
+priv fn scan_file(path: str, rel: str, lang: str) -> Option<Source> needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read_regular_bounded_nofollow(path, 2097152)? } catch {
+        std.sys.IoError { .. } => return .None,
+    }
+    for byte in data.view_of() {
+        if byte == 0 { return .None }
+    }
+    let source = try { data.to_str()? } catch {
+        std.Malformed { .. } => return .None,
+    }
+    .Some(Source {
+        path: rel.clone(),
+        language: lang.clone(),
+        bytes: data.len(),
+        lines: line_count(data.view_of()),
+        imports: extract(source, lang),
+    })
+}
+
+priv fn walk_directory(
+    path: str, rel: str, depth: u64, globs: Vec<walk.Glob>, output: str,
+    mut ignore: walk.Ignore, mut result: Scan,
+) -> bool needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(path)? } catch {
+        std.sys.IoError { .. } => {
+            result.skipped += 1
+            return false
+        },
+    }
+    let mark = ignore.mark()
+    defer ignore.rewind(mark)
+    for entry in entries {
+        if entry.name == ".gitignore" && entry.kind is .File {
+            let file = std.path.join(path, entry.name)
+            let data = try { std.sys.Fs.read_regular_bounded_nofollow(file, 1048576)? } catch {
+                std.sys.IoError { .. } => break,
+            }
+            ignore.add_bytes_tiered_raw(std.bytes.of_str(rel), .UnderRoot, data.view_of(), .Gitignore)
+            break
+        }
+    }
+    for entry in entries {
+        let is_dir = entry.kind is .Dir
+        if !is_dir && !(entry.kind is .File) { continue }
+        let kind: walk.EntryKind = if is_dir { .Dir } else { .File }
+        let child = if rel.is_empty() { entry.name.clone() } else { "$rel/${entry.name}" }
+        if walk.excluded(globs, child, kind) || ignore.ignored(child, kind) { continue }
+        let full = std.path.join(path, entry.name)
+        if !is_dir && full == output { continue }
+        if is_dir {
+            result.directories.push(child.clone())
+            if depth >= 255 {
+                result.skipped += 1
+            } else {
+                let st = try { std.sys.Fs.lstat(full)? } catch {
+                    std.sys.IoError { .. } => {
+                        result.skipped += 1
+                        continue
+                    },
+                }
+                if st.kind is .Dir {
+                    let _ = walk_directory(full, child, depth + 1, globs, output, mut ignore, mut result)
+                }
+            }
+            continue
+        }
+        let lang = language(child)
+        if lang.is_empty() { continue }
+        if scan_file(full, child, lang) is .Some(file) {
+            result.files.push(move file)
+        } else {
+            result.skipped += 1
+        }
+    }
+    true
+}
+
+pub fn scan(root: str, excludes: [str], output: str = "") -> Option<Scan> needs { std.sys.Fs } {
+    if root.is_empty() { return .None }
+    let path = std.path.normalize(root)
+    let st = try { std.sys.Fs.lstat(path)? } catch {
+        std.sys.IoError { .. } => return .None,
+    }
+    if !(st.kind is .Dir) { return .None }
+    let resolved = std.sys.Fs.resolve(path) ?? return .None
+    let previous_output = if output.is_empty() { "" } else { std.sys.Fs.resolve(output) ?? "" }
+    let globs: Vec<walk.Glob> = []
+    let defaults: Vec<str> = [".git/", "node_modules/", "dist/", "build/", "target/", "vendor/", ".venv/", "venv/", "__pycache__/", ".cache/", ".next/", ".turbo/", "coverage/", "bloodtree-report.html"]
+    for pattern in defaults { globs.push(walk.Glob.parse(pattern)) }
+    for pattern in excludes { globs.push(walk.Glob.parse(pattern)) }
+    let result = Scan {}
+    let ignore = walk.Ignore.empty()
+    if !walk_directory(resolved, "", 0, globs, previous_output, mut ignore, mut result) { return .None }
+    result.files.sort_by { a, b => std.Ord.cmp(a.path, b.path) }
+    result.directories.sort()
+    .Some(move result)
+}
+
+test "detects languages and counts physical lines" {
+    assert language("a/B.TSX") == "TypeScript"
+    assert language("folder.py/a") == ""
+    assert line_count(b"") == 0
+    assert line_count(b"one\ntwo\n") == 2
+    assert line_count(b"one\ntwo") == 2
+}

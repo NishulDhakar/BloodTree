@@ -1,0 +1,104 @@
+namespace bloodtree
+
+test "scans nested ignore rules and resolves JS, Python and Blood dependencies" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live } {
+        let td = std.r#test.TempDir.with_prefix("bloodtree")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        for dir in ["src", "pkg", "dist", "custom", "empty"] {
+            std.sys.Fs.make_dir_all(std.path.join(root, dir))?
+        }
+        std.sys.write_text(std.path.join(root, ".gitignore"), "*.mjs\n!main.mjs\n")?
+        std.sys.write_text(std.path.join(root, "src/.gitignore"), "local.ts\n")?
+        std.sys.write_text(std.path.join(root, "main.mjs"), "import './src/a.js'\nimport './src/a'\nimport './gone'\nimport '@scope/name/x'\n")?
+        std.sys.write_text(std.path.join(root, "src/a.ts"), "export * from '../main.mjs'\n")?
+        std.sys.write_text(std.path.join(root, "src/local.ts"), "ignored")?
+        std.sys.write_text(std.path.join(root, "ignored.mjs"), "ignored")?
+        std.sys.write_text(std.path.join(root, "dist/b.js"), "ignored")?
+        std.sys.write_text(std.path.join(root, "custom/c.js"), "ignored")?
+        std.sys.write_text(std.path.join(root, "pkg/a.py"), "from . import b\n")?
+        std.sys.write_text(std.path.join(root, "pkg/b.py"), "")?
+        std.sys.write_text(std.path.join(root, "consumer.blood"), "namespace consumer\npub fn z() -> u64 { producer.value() }\n")?
+        std.sys.write_text(std.path.join(root, "producer.blood"), "namespace producer\npub fn value() -> u64 { 4 }\n")?
+        std.sys.write_text(std.path.join(root, "x<quote>& space.js"), "")?
+        std.sys.Fs.write(std.path.join(root, "binary.ts"), [0, 7, 1])?
+        assert scan(std.path.join(root, "missing"), []) is .None
+        assert scan(std.path.join(root, "main.mjs"), []) is .None
+        let .Some(empty) = scan(std.path.join(root, "empty"), []) else { assert false; return }
+        let empty_report = analyze("empty", move empty)?
+        assert empty_report.metrics.files == 0
+        assert empty_report.relations.components.is_empty()
+        let .Some(scanned) = scan(root, ["custom"]) else { assert false; return }
+        let report = analyze("fixture", move scanned)?
+        assert report.metrics.files == 7
+        assert report.metrics.directories == 3
+        assert report.metrics.skipped == 1
+        assert report.metrics.internal == 4
+        assert report.metrics.cycles == 1
+        assert report.metrics.external == 1
+        assert report.metrics.unresolved == 1
+        assert report.external[0].package == "@scope/name"
+        assert report.unresolved[0].spec == "./gone"
+        assert report.files[6].path == "x<quote>& space.js"
+        let json = std.json.encode(report)
+        assert std.json.decode<Report>(json)?.files[6].path == "x<quote>& space.js"
+        let html = html_report(report)
+        assert !html.contains("x<quote>")
+        assert html.contains("x\\u003cquote>")
+    }
+}
+
+test "ignores directory, file, and ignore-file symlinks" {
+    if std.os.target_os() == 2 { return }
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let td = std.r#test.TempDir.with_prefix("bloodtree-links")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        let inside = std.path.join(root, "inside")
+        let outside = std.path.join(root, "outside")
+        std.sys.Fs.make_dir_all(inside)?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.write_text(std.path.join(inside, "keep.js"), "")?
+        std.sys.write_text(std.path.join(outside, "external.js"), "")?
+        std.sys.write_text(std.path.join(outside, "rules"), "keep.js\n")?
+        std.sys.Fs.symlink(outside, std.path.join(inside, "linked"))?
+        std.sys.Fs.symlink(std.path.join(outside, "external.js"), std.path.join(inside, "linked.js"))?
+        std.sys.Fs.symlink(std.path.join(outside, "rules"), std.path.join(inside, ".gitignore"))?
+        let .Some(scanned) = scan(inside, []) else { assert false; return }
+        assert scanned.files.len() == 1
+        assert scanned.files[0].path == "keep.js"
+        assert scanned.directories.is_empty()
+        assert scan(std.path.join(inside, "linked"), []) is .None
+        let .Some(excluding_output) = scan(inside, [], std.path.join(inside, "keep.js")) else { assert false; return }
+        assert excluding_output.files.is_empty()
+    }
+}
+
+test "SCCs agree with mutual reachability on every three-node graph" {
+    for mask in 0..512 {
+        let edges: Vec<Edge> = []
+        for source in 0..3 {
+            for target in 0..3 {
+                let bit = source * 3 + target
+                if ((mask >> bit) & 1) == 1 { edges.push(Edge { source, target }) }
+            }
+        }
+        let g = relations(3, edges)?
+        for a in 0..3 {
+            let out = reachable(g.outgoing, a)
+            let back = reachable(g.incoming, a)
+            for b in 0..3 {
+                let same_cycle = false
+                for group in g.cycles {
+                    if group.contains(a) && group.contains(b) { same_cycle = true }
+                }
+                let mutual = if a == b {
+                    g.outgoing[a].contains(a) || out.any { x => x != a && back.contains(x) }
+                } else {
+                    out.contains(b) && back.contains(b)
+                }
+                assert same_cycle == mutual
+            }
+        }
+    }
+}

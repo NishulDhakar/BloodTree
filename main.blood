@@ -1,0 +1,52 @@
+namespace bloodtree
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Random } {
+    try { run(std.os.args())? } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("bloodtree: could not read or write the requested path")
+            1
+        },
+        _ => {
+            std.sys.Stdio.eprintln("bloodtree: could not build the dependency graph")
+            1
+        },
+    }
+}
+
+priv fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError, graph.Error } {
+    let config = arguments(args)
+    if !config.error.is_empty() {
+        std.sys.Stdio.eprintln("bloodtree: ${config.error}")
+        return 2
+    }
+    if config.action == "help" {
+        std.sys.Stdio.write_out("$HELP\n")?
+        return 0
+    }
+    if config.action == "version" {
+        std.sys.Stdio.write_out("bloodtree 0.1.0\n")?
+        return 0
+    }
+    let output = if !config.output.is_empty() {
+        config.output.clone()
+    } else if config.format == "html" {
+        "bloodtree-report.html"
+    } else {
+        ""
+    }
+    let .Some(result) = scan(config.root, config.excludes, output) else {
+        std.sys.Stdio.eprintln("bloodtree: cannot scan directory ${config.root}")
+        return 1
+    }
+    let absolute = std.sys.Fs.resolve(config.root) ?? config.root.clone()
+    let name = std.path.file_name(std.path.normalize(absolute)) ?? config.root.clone()
+    let report = analyze(name, move result)?
+    let content = if config.format == "json" { std.json.encode(report) } else { html_report(report) }
+    if output.is_empty() {
+        std.sys.Stdio.write_out("$content\n")?
+        return 0
+    }
+    std.sys.Fs.write_atomic(output, std.bytes.of_str(content))?
+    std.sys.Stdio.write_out("Wrote $output · ${report.metrics.files} files · ${report.metrics.internal} internal dependencies\n")?
+    0
+}

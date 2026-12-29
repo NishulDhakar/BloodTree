@@ -1,0 +1,64 @@
+namespace bloodtree
+
+priv fn python_dotted(ts: [Token], mut i: u64) -> str {
+    let name = ""
+    while token_is(ts, i, ".") {
+        name.push(".")
+        i += 1
+    }
+    if token_word(ts, i) && !token_is(ts, i, "import") {
+        name.push(ts[i].text)
+        i += 1
+        while token_is(ts, i, ".") && token_word(ts, i + 1) {
+            name.push(".")
+            name.push(ts[i + 1].text)
+            i += 2
+        }
+    }
+    name
+}
+
+pub fn python_imports(ts: [Token]) -> Vec<Import> {
+    let out: Vec<Import> = []
+    let i: u64 = 0
+    while i < ts.len {
+        let from = token_is(ts, i, "from")
+        if !from && !token_is(ts, i, "import") {
+            i += 1
+            continue
+        }
+        i += 1
+        let base = if from { python_dotted(ts, mut i) } else { "" }
+        if from && (!token_is(ts, i, "import") || base.is_empty()) { continue }
+        if from { i += 1 }
+        let parens = token_is(ts, i, "(")
+        if parens { i += 1 }
+        loop {
+            while parens && token_is(ts, i, "\n") { i += 1 }
+            let name = if from && token_is(ts, i, "*") {
+                i += 1
+                "*"
+            } else {
+                python_dotted(ts, mut i)
+            }
+            if name.is_empty() { break }
+            if from {
+                out.push(Import { spec: base.clone(), member: move name })
+            } else {
+                out.push(Import { spec: move name })
+            }
+            if token_is(ts, i, "as") && token_word(ts, i + 1) { i += 2 }
+            if !token_is(ts, i, ",") { break }
+            i += 1
+        }
+    }
+    out
+}
+
+test "extracts Python imports with relative members, comments and aliases" {
+    let found = extract("from . import (\n foo as bar,\n baz,\n)\nimport one.two, other as o\n# import fake\n'''import fake'''", "Python")
+    assert found.len() == 4
+    assert found[0].spec == "."
+    assert found[1].member == "baz"
+    assert found[2].spec == "one.two"
+}

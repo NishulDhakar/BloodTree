@@ -1,0 +1,115 @@
+namespace bloodtree
+
+@derive(std.Json)
+pub struct FileNode {
+    pub id: u64,
+    pub path: str,
+    pub language: str,
+    pub bytes: u64,
+    pub lines: u64,
+    pub directory: u64,
+}
+
+@derive(std.Json)
+pub struct LanguageMetric {
+    pub language: str,
+    pub files: u64,
+    pub lines: u64,
+}
+
+@derive(std.Json)
+pub struct Metrics {
+    pub files: u64,
+    pub directories: u64,
+    pub lines: u64,
+    pub internal: u64,
+    pub external: u64,
+    pub packages: Vec<str>,
+    pub unresolved: u64,
+    pub skipped: u64,
+    pub cycles: u64,
+    pub languages: Vec<LanguageMetric>,
+    pub most_imported: Vec<u64>,
+    pub top_imported_impact: u64,
+    pub largest: Vec<u64>,
+    pub most_dependencies: Vec<u64>,
+}
+
+@derive(std.Json)
+pub struct Report {
+    pub repository: str,
+    pub files: Vec<FileNode>,
+    pub directories: Vec<str>,
+    pub edges: Vec<Edge>,
+    pub directory_edges: Vec<DirectoryEdge>,
+    pub relations: Relations,
+    pub external: Vec<Reference>,
+    pub unresolved: Vec<Reference>,
+    pub metrics: Metrics,
+}
+
+priv fn top(scores: [u64]) -> Vec<u64> {
+    let order: Vec<u64> = []
+    for i in 0..scores.len {
+        if scores[i] > 0 { order.push(i) }
+    }
+    order.sort_by { a, b =>
+        if scores[a] == scores[b] { std.Ord.cmp(a, b) } else { std.Ord.cmp(scores[b], scores[a]) }
+    }
+    order.slice(0, std.num.min(10, order.len()))
+}
+
+pub fn analyze(repository: str, move scan_result: Scan) -> Report needs { std.sys.Random } fails { graph.Error, std.sys.IoError } {
+    let deps = resolve(scan_result.files)?
+    let links = relations(scan_result.files.len(), deps.edges)?
+    let dirs: Vec<str> = ["."]
+    let dir_ids = std.SecureMap.new<str, u64>()?
+    dir_ids.insert(".", 0)
+    for path in scan_result.directories {
+        dir_ids.insert(path.clone(), dirs.len())
+        dirs.push(path.clone())
+    }
+    let files: Vec<FileNode> = []
+    let file_dirs: Vec<u64> = []
+    let sizes: Vec<u64> = []
+    let in_degree: Vec<u64> = []
+    let out_degree: Vec<u64> = []
+    let by_lang = Map.new<str, (u64, u64)>()
+    let total_lines: u64 = 0
+    for i in 0..scan_result.files.len() {
+        let file = scan_result.files[i]
+        let dir = dir_ids.get_cloned(directory(file.path)) ?? 0
+        let (count, lines) = by_lang.lookup(file.language) ?? (0, 0)
+        by_lang.insert(file.language.clone(), (count + 1, lines + file.lines))
+        total_lines += file.lines
+        files.push(FileNode { id: i, path: file.path.clone(), language: file.language.clone(), bytes: file.bytes, lines: file.lines, directory: dir })
+        file_dirs.push(dir)
+        sizes.push(file.bytes)
+        in_degree.push(links.incoming[i].len())
+        out_degree.push(links.outgoing[i].len())
+    }
+    let languages: Vec<LanguageMetric> = []
+    by_lang.for_each { lang, counts => languages.push(LanguageMetric { language: lang.clone(), files: counts.0, lines: counts.1 }) }
+    languages.sort_by { a, b =>
+        if a.files == b.files { std.Ord.cmp(a.language, b.language) } else { std.Ord.cmp(b.files, a.files) }
+    }
+    let packages = std.SecureMap.new<str, bool>()?
+    for ref in deps.external { packages.insert(ref.package.clone(), true) }
+    let package_names = packages.keys()
+    package_names.sort()
+    let most_imported = top(in_degree)
+    let impact = if most_imported.is_empty() { 0 } else { reachable(links.incoming, most_imported[0]).len() - 1 }
+    let metrics = Metrics {
+        files: files.len(), directories: dirs.len() - 1, lines: total_lines,
+        internal: deps.edges.len(), external: deps.external.len(), packages: move package_names,
+        unresolved: deps.unresolved.len(), skipped: scan_result.skipped,
+        cycles: links.cycles.len(), languages: move languages,
+        most_imported: move most_imported, top_imported_impact: impact, largest: top(sizes), most_dependencies: top(out_degree),
+    }
+    Report {
+        repository: repository.clone(), files: move files, directories: move dirs,
+        directory_edges: aggregate(file_dirs, deps.edges), edges: move deps.edges,
+        relations: move links, external: move deps.external, unresolved: move deps.unresolved,
+        metrics: move metrics,
+    }
+}
