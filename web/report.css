@@ -64,3 +64,10 @@ summary::marker { color: #828290; }
   .zoom button { min-height: 34px; }
   #details { scroll-padding-block: 40px; }
 }
+.toolbar { flex-wrap: wrap; }
+@media (max-width: 650px) {
+  .toolbar { display: flex; }
+  #language { width: auto; flex: 1; }
+  .zoom { top: auto; bottom: 45px; }
+  #view { max-width: 100%; }
+}

@@ -20,6 +20,16 @@ main{display:grid;grid-template-columns:minmax(190px,235px) minmax(0,1fr) minmax
 .language-bar{display:flex;height:6px;overflow:hidden;border-radius:4px;gap:2px;margin:12px 0}
 .language-row{display:flex;align-items:center;width:100%;background:transparent;border-color:transparent;padding:5px;font-size:13px}
 .language-row span{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+#view{color:var(--text);font-weight:600;background:#101014}
+#view option{background:#101014;color:var(--text)}
+#output{position:absolute;inset:0;overflow:auto;padding:22px;font:13px/1.85 ui-monospace,monospace;white-space:pre}
+#output button{display:block;font:inherit;white-space:pre;background:var(--raised);margin:6px 0}
+#output ul{list-style:none;padding-left:24px;border-left:1px solid #685478;margin:0 0 0 14px}
+#output li{position:relative}
+#output li:before{content:'';position:absolute;left:-24px;top:18px;width:24px;border-top:1px solid #685478}
+#output .directory{color:#d6acff;border-color:#73548c}
+.galaxy .viewport{background:radial-gradient(ellipse at center,#251b45,#090918 75%)}
 </style>
 </head>
 <body>
@@ -28,8 +38,18 @@ main{display:grid;grid-template-columns:minmax(190px,235px) minmax(0,1fr) minmax
 <main>
 <aside class="explorer"><h2>Explorer</h2><input id="search" type="search" placeholder="Find a file…" aria-label="Search files and folders"><div id="tree"></div></aside>
 <section class="stage" aria-label="Dependency graph">
-<div class="toolbar"><button type="button" id="folders">Directories</button><button type="button" id="files">Files</button><select id="language" aria-label="Filter by language"><option value="">All languages</option></select><button type="button" id="cycles" aria-pressed="false">Cycles</button><button type="button" id="reset">Reset view</button></div>
-<div class="viewport"><canvas id="graph" tabindex="0" aria-label="Dependency graph. Use the explorer to select nodes with the keyboard. Arrow keys pan. Plus and minus zoom."></canvas><div id="empty" hidden>No matching nodes</div></div>
+<div class="toolbar">
+<select id="view" aria-label="Tree view">
+<option value="interactive">Interactive Tree</option>
+<option value="ascii">ASCII Tree</option>
+<option value="emoji">Emoji Tree</option>
+<option value="mermaid">Mermaid Diagram</option>
+<option value="galaxy">Galaxy View</option>
+</select>
+<button id="source" hidden>Show code</button>
+<button id="copy" hidden>Copy tree</button>
+<button type="button" id="folders">Directories</button><button type="button" id="files">Files</button><select id="language" aria-label="Filter by language"><option value="">All languages</option></select><button type="button" id="cycles" aria-pressed="false">Cycles</button><button type="button" id="reset">Reset view</button></div>
+<div class="viewport"><div id="output" tabindex="0" hidden></div><canvas id="graph" tabindex="0" aria-label="Dependency graph. Use the explorer to select nodes with the keyboard. Arrow keys pan. Plus and minus zoom."></canvas><div id="empty" hidden>No matching nodes</div></div>
 <div class="zoom"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div>
 <div class="status"><span id="status" aria-live="polite"></span><div class="legend"><span><i class="dot" style="--dot:var(--in)"></i>Incoming</span><span><i class="dot" style="--dot:var(--out)"></i>Outgoing</span><span><i class="dot"></i>Cycle</span></div></div>
 </section>
@@ -315,6 +335,90 @@ function graphData() {
     (state.focus ? ' · ' + directories[state.focus] : '');
   byId('empty').hidden = state.nodes.length > 0;
 }
+const view = byId('view');
+const output = byId('output');
+const stage = document.querySelector('.stage');
+let showCode = false;
+let treeText = '';
+function renderView() {
+  const galaxy = view.value === 'galaxy';
+  const diagram = view.value === 'mermaid';
+  const graphical = galaxy || view.value === 'interactive';
+  stage.classList.toggle('galaxy', galaxy);
+  canvas.hidden = !graphical;
+  output.hidden = graphical;
+  for (const id of ['files','folders','reset']) byId(id).hidden = !graphical;
+  document.querySelector('.zoom').hidden = !graphical;
+  document.querySelector('.legend').hidden = !graphical;
+  byId('source').hidden = !diagram;
+  byId('source').textContent = showCode ? 'Show diagram' : 'Show code';
+  byId('copy').hidden = graphical;
+  byId('copy').textContent = diagram ? 'Copy code' : 'Copy tree';
+  output.replaceChildren();
+  if (graphical) return;
+  byId('empty').hidden = true;
+  const activeDirs = new Set([state.focus]);
+  const visible = files.filter(file => matches(file) && inFocus(file.directory));
+  for (const file of visible) {
+    let id = file.directory;
+    while (!activeDirs.has(id)) {
+      activeDirs.add(id);
+      const path = directories[id];
+      id = path.includes('/') ? directoryIds.get(path.slice(0,path.lastIndexOf('/'))) : 0;
+    }
+  }
+  const lines = diagram ? ['flowchart LR'] : [];
+  const emoji = view.value === 'emoji';
+  const preview = diagram && !showCode && activeDirs.size + visible.length <= 1000;
+  function visit(id, folder, prefix, last, parent, container) {
+    const root = !parent;
+    const name = folder ? (id ? leaf(directories[id]) : report.repository) : leaf(files[id].path);
+    const key = (folder ? 'dir' : 'file') + id;
+    if (diagram) {
+      const label = Array.from(name, c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._- '.includes(c) ? c : '#' + c.codePointAt(0) + ';').join('');
+      lines.push('  ' + key + '["' + label + '"]');
+      if (parent) lines.push('  ' + parent + ' --> ' + key);
+    } else {
+      const icon = emoji ? (folder ? '📁 ' : '📄 ') : '';
+      const branch = root ? '' : last ? '`-- ' : '|-- ';
+      const safeName = name.split(String.fromCharCode(10)).join('↵').split(String.fromCharCode(13)).join('↵');
+      lines.push(prefix + branch + icon + safeName + (folder ? '/' : ''));
+    }
+    if (preview) {
+      container.append(button(name, () => select(folder ? 'dir' : 'file', id), folder ? 'directory' : ''));
+    }
+    if (!folder) return;
+    const children = directoryChildren[id].filter(child => activeDirs.has(child)).map(child => [child,true]);
+    for (const file of filesByDir[id]) if (matches(files[file])) children.push([file,false]);
+    const list = preview && children.length ? element('ul') : null;
+    if (list) container.append(list);
+    const indent = root ? '' : last ? '    ' : '|   ';
+    children.forEach(([child,isFolder], index) => {
+      const row = list ? element('li') : null;
+      if (row) list.append(row);
+      visit(child,isFolder,prefix + indent,index === children.length-1,key,row);
+    });
+  }
+  visit(state.focus,true,'',true,'',output);
+  treeText = lines.join(String.fromCharCode(10));
+  if (!preview) output.textContent = treeText;
+  byId('source').hidden = !diagram || activeDirs.size + visible.length > 1000;
+  byId('status').textContent = fmt(visible.length) + (visible.length === 1 ? ' file' : ' files') +
+    (diagram && !preview && !showCode ? ' · Large tree shown as Mermaid code' : '');
+}
+view.onchange = () => { showCode = false; render(); };
+byId('source').onclick = () => { showCode = !showCode; renderView(); };
+byId('copy').onclick = () => {
+  const field = element('textarea');
+  field.value = treeText;
+  field.style.position = 'fixed';
+  field.style.left = '-9999px';
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand('copy');
+  field.remove();
+  byId('copy').textContent = copied ? 'Copied' : 'Select text to copy';
+};
 function layout() {
   const {nodes, links, width, height} = state;
   const isDir = state.mode === 'folders';
@@ -323,6 +427,14 @@ function layout() {
   const dx = isDir ? 156 : 124;
   const dy = isDir ? 104 : 76;
   state.positions = new Map();
+  if (view.value === 'galaxy') {
+    nodes.forEach((node,i) => {
+      const distance = 85*Math.sqrt(i);
+      const angle = i*2.399963;
+      state.positions.set(node.id,{...node,x:distance*Math.cos(angle),y:distance*Math.sin(angle)});
+    });
+    return;
+  }
   if (nodes.length < 2) {
     if (nodes.length) state.positions.set(nodes[0].id, {...nodes[0],x:0,y:0});
     return;
@@ -380,6 +492,13 @@ function draw() {
   const ratio=devicePixelRatio || 1;
   ctx.setTransform(ratio,0,0,ratio,0,0);
   ctx.clearRect(0,0,w,h);
+  const galaxy = view.value === 'galaxy';
+  if (galaxy) {
+    for (let i=1;i<=480;i++) {
+      ctx.fillStyle=i%7 ? '#aaa5e555' : '#d6d7ffbb';
+      ctx.fillRect((i*137.51)%w,(i*i*17.79)%h,i%7 ? 1 : 2,1.5);
+    }
+  }
   ctx.translate(w/2+x,h/2+y);
   ctx.scale(s,s);
   const neighbors=new Set();
@@ -422,7 +541,12 @@ function draw() {
       ctx.fillStyle=color(p.lang)+'25';ctx.fill();
     }
     ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
+    if (galaxy) {
+      ctx.shadowColor=color(p.lang);
+      ctx.shadowBlur=18;
+    }
     ctx.fillStyle=color(p.lang);ctx.fill();
+    ctx.shadowBlur=0;
     if (selected || p.cycle) {
       ctx.beginPath();ctx.arc(p.x,p.y,r+4,0,Math.PI*2);
       ctx.strokeStyle=selected?'#fff1f9':'#ff7590';ctx.lineWidth=1.5/s;ctx.stroke();
@@ -441,6 +565,7 @@ function render() {
   byId('files').setAttribute('aria-pressed',String(state.mode==='files'));
   byId('cycles').setAttribute('aria-pressed',String(state.cycles));
   graphData();
+  renderView();
   const root = folderRow(0, treeMatches());
   byId('tree').replaceChildren(root);
   details();
