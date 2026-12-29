@@ -9,3 +9,7 @@
 /bloodtree
 
 /bloodtree-report.html
+
+.DS_Store
+/engine/smoke/smoke.wasm
+/engine/smoke/browser.html

@@ -1,0 +1,6 @@
+Package {
+    name: "smoke"
+    src: "."
+    entry: "smoke.main"
+    ffi: Ffi { symbols: ["inspect_source"] }
+}

@@ -1,0 +1,22 @@
+namespace smoke
+
+pub fn main() {}
+
+@derive(std.Json)
+pub struct Summary {
+    pub lines: u64,
+    pub bytes: u64,
+}
+
+@export("inspect_source")
+pub fn inspect_source(data: [u8], mut output: [u8]) -> u32 {
+    let lines: u64 = 0
+    for byte in data {
+        if byte == 10 { lines += 1 }
+    }
+    if data.len > 0 && data[data.len - 1] != 10 { lines += 1 }
+    let json = std.json.encode(Summary { lines, bytes: data.len })
+    if json.len() > output.len { return 0 }
+    for i in 0..json.len() { output[i] = json.byte(i) }
+    json.len().to_u32()
+}
