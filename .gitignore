@@ -15,3 +15,9 @@
 /engine/smoke/browser.html
 /web/dist/
 /web/node_modules/
+
+# Local deployment metadata and credentials
+.vercel/
+.env
+.env.*
+!.env.example

@@ -94,14 +94,19 @@ The import analyzers use lexical scanning. Computed imports, escaped JavaScript 
 
 BloodTree applies root and nested `.gitignore` rules using Blood's `walk` package, along with user excludes and common build, dependency, and cache directory exclusions. It does not consult the Git index or apply global, parent, or repository metadata ignore rules. Files with unrecognized extensions are omitted. Known extensions are read as UTF-8, capped at 2 MiB per file, and skipped if unreadable or containing a NUL byte. Symlink entries are skipped, including symlinked ignore files. The scanner assumes the repository is stable during the scan.
 
-## Architecture
+## Source map
 
-| Stage | Implementation |
+| What you want to inspect | Files |
 | --- | --- |
-| Scan | `src/scanner.blood` enumerates the checkout and creates sorted file records. IDs are zero-based indices in relative-path order for each report. |
-| Analyze | `src/analyzers/` extracts import candidates. `src/resolver.blood` resolves against the scanned path and namespace indexes, deduplicates edges, and records external and unresolved imports. |
-| Graph and metrics | `src/graph.blood` uses Blood's `graph` package for CSR adjacency, reverse edges, weak components, and iterative Tarjan SCCs. It also provides reachability and aggregates edges by directory. `src/metrics.blood` builds summaries and rankings. |
-| Report | `src/report.blood` serializes typed JSON. The HTML, CSS, and Canvas script in `src/report_ui.blood` are compiled into the CLI. File names are rendered as text. Reports contain paths, import specifiers, and metrics. |
+| CLI entry point and filesystem scanning | [main.blood](main.blood), [CLI arguments](src/cli.blood), [filesystem scanner](src/scanner.blood) |
+| File types and dependency extraction | [file types and line counts](src/source.blood), [JavaScript and TypeScript](src/analyzers/javascript.blood), [Python](src/analyzers/python.blood), [Blood](src/analyzers/blood.blood) |
+| Dependency resolution and statistics | [resolver](src/resolver.blood), [graph and cycle detection](src/graph.blood), [metrics and JSON schema](src/metrics.blood) |
+| Browser import and WASM interface | [folder picker and drag-and-drop](web/src/app.ts), [worker](web/src/worker.ts), [Blood WASM entry point](engine/browser.blood), [ABI](engine/README.md) |
+| Graph and page rendering | [shared Canvas report](src/report_ui.blood), [standalone report wrapper](src/report.blood), [web page](web/index.html), [web styles](web/app.css) |
+| Builds and dependencies | [Blood version and dependencies](package.blood), [WASM build](scripts/build-wasm.sh), [web build](scripts/build-web.mjs), [Vercel configuration](vercel.json) |
+| Examples and verification | [cycle sample](examples/cycle), [Blood tests](tests/integration_tests.blood), [WASM compatibility probe](engine/smoke), [browser tests](web/tests/browser.mjs) |
+
+[web/public/bloodtree.wasm](web/public/bloodtree.wasm) is the generated module served by the static site. Its source is [engine/browser.blood](engine/browser.blood) and the shared [Blood analysis code](src). The [WASM build script](scripts/build-wasm.sh) regenerates it using the pinned [engine manifest](engine/package.blood) and [dependency lockfile](engine/package.lock).
 
 Analysis reads files locally and never executes or uploads repository code. The exported report needs no server, database, or network connection.
 
