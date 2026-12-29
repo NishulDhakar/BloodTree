@@ -8,6 +8,8 @@ BloodTree maps local files, imports, and circular dependencies. Its [Blood](http
 
 ## Browser app
 
+[Open BloodTree](https://bloodtree-psi.vercel.app).
+
 Open the sample to try the graph, then choose **Open folder** or drop a project folder on the top bar. The explorer and inspector show the paths, incoming and outgoing dependencies, and circular groups. Switch between directory and file views, search by path, or filter by language.
 
 The browser reads source files locally. The worker applies Blood's path and language checks before reading candidate file contents. It skips common dependency, build, and cache directories, unrecognized extensions, invalid UTF-8, binary files with NUL bytes, and files over 2 MiB. The import is bounded to 20,000 candidate files and 96 MiB including paths and framing. Reports show skipped candidates. Browser imports use these fixed exclusions. The CLI also reads `.gitignore` and accepts custom excludes.
